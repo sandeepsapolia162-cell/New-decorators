@@ -47,7 +47,7 @@
       if (!entry.isIntersecting) continue;
       const el = entry.target;
       reveal.unobserve(el);
-      if (motion.matches) continue;
+      if (motion.matches || el.getAnimations().some(a => a.id === 'regroup')) continue;
       const picture = el.matches('.portfolio-item,.decor-img');
       const delay = picture ? Math.min(3,Math.floor(entry.boundingClientRect.left / innerWidth * 4)) * 65 : 0;
       el.animate([
@@ -62,8 +62,23 @@
     const observeCards = () => grid.querySelectorAll('.portfolio-item').forEach(card => reveal.observe(card));
     observeCards();
     new MutationObserver(observeCards).observe(grid,{childList:true});
-    document.querySelector('.portfolio-filters')?.addEventListener('click', observeCards);
   }
+  // Only a fine pointer attracts a button. Keyboard and touch targets stay still.
+  const magnetic = matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+  document.querySelectorAll('.btn').forEach(button => {
+    const reset = () => button.style.removeProperty('translate');
+    button.addEventListener('pointermove', event => {
+      if (!magnetic.matches || event.pointerType !== 'mouse') return;
+      const box = button.getBoundingClientRect();
+      const x = (event.clientX - box.left) / box.width - .5;
+      const y = (event.clientY - box.top) / box.height - .5;
+      button.style.translate = (x * 14) + 'px ' + (y * 8) + 'px';
+    });
+    button.addEventListener('pointerleave', reset);
+    button.addEventListener('pointercancel', reset);
+    button.addEventListener('blur', reset);
+    magnetic.addEventListener('change', reset);
+  });
   if (!hero) return;
 
   const backdrop = hero.querySelector('.hero-image-bg');

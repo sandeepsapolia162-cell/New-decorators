@@ -51,9 +51,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     grid.hidden = key === 'video-gallery';
     if (videoSection) videoSection.hidden = !grid.hidden;
+    let visible = 0;
     grid.querySelectorAll('.portfolio-item').forEach(card => {
       card.hidden = key !== 'all' && categoryKey(card.dataset.category) !== key;
+      if (!card.hidden) visible++;
     });
+    // Establish the final layout before measuring the filter animation.
+    grid.classList.toggle('short-grid', visible > 0 && visible <= 3);
   }
   if (isPortfolio && grid && filterBox) {
     filterBox.querySelectorAll('.filter-btn').forEach(button => {
@@ -66,7 +70,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     applyFilter();
     filterBox.addEventListener('click', event => {
       const button = event.target.closest('.filter-btn');
-      if (!button) return;
+      if (!button || button.classList.contains('active')) return;
+      const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const positions = new Map();
+      if (animate) {
+        for (const card of grid.querySelectorAll('.portfolio-item:not([hidden])')) {
+          const rect = card.getBoundingClientRect();
+          if (rect.bottom > 0 && rect.top < innerHeight) positions.set(card, rect);
+        }
+      }
       selected = button.dataset.filter;
       applyFilter();
       const url = new URL(location.href);
@@ -75,6 +87,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (location.protocol !== 'file:') history.replaceState(history.state, '', url);
       if (filterBox.getBoundingClientRect().top <= document.querySelector('.navbar').offsetHeight + 2) {
         grid.parentElement.scrollIntoView({ behavior: 'instant' });
+      }
+      if (!animate || grid.hidden) return;
+      // Move existing photos from their previous positions. Reveal new ones in sequence.
+      let incoming = 0;
+      for (const card of grid.querySelectorAll('.portfolio-item:not([hidden])')) {
+        card.getAnimations().filter(a => a.id === 'regroup').forEach(a => a.cancel());
+        const after = card.getBoundingClientRect();
+        if (after.top > innerHeight || after.bottom < 0) continue;
+        const before = positions.get(card);
+        const first = before
+          ? { translate:(before.left-after.left)+'px '+(before.top-after.top)+'px' }
+          : { translate:'0 28px', scale:.94, clipPath:'inset(0 0 38% 0)' };
+        card.animate([first, {translate:'0 0',scale:1,clipPath:'inset(0)'}], {
+          id:'regroup', duration:540, delay:before ? 0 : Math.min(incoming++, 6)*42,
+          easing:'cubic-bezier(.2,.7,.2,1)', fill:'backwards'
+        });
       }
     });
   }

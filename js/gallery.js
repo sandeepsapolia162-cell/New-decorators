@@ -69,21 +69,55 @@ document.addEventListener('DOMContentLoaded', () => {
   const extra = new Set(['/images/ceiling/ceiling-01.jpg', '/images/indoor/indoor-01.jpg',
     '/images/indoor/indoor-02.jpg', '/images/ceiling/ceiling-02.jpg', '/images/front-gate/frontgate-01.png',
     '/images/front-gate/frontgate-02.png', '/images/walkway/walkway1.webp']);
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  let expansion;
+  // Animate between the visible thumbnail and the uncropped, fitted photograph.
+  function expandFrom(photo) {
+    const from = photo.getBoundingClientRect();
+    if (!from.width || from.bottom < 0 || from.top > innerHeight) return;
+    const to = image.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const scale = Math.max(from.width/to.width, from.height/to.height);
+    const dx = from.left + from.width/2 - to.left - to.width/2;
+    const dy = from.top + from.height/2 - to.top - to.height/2;
+    const cropX = Math.max(0, 50 * (1 - from.width / (to.width * scale)));
+    const cropY = Math.max(0, 50 * (1 - from.height / (to.height * scale)));
+    stage.classList.add('expanding');
+    expansion = image.animate([
+      { transform:'translate('+dx+'px,'+dy+'px) scale('+scale+')', clipPath:'inset('+cropY+'% '+cropX+'% round 10px)' },
+      { transform:'none', clipPath:'inset(0% 0% round 2px)' }
+    ], {duration:490, easing:'cubic-bezier(.22,.75,.24,1)'});
+    expansion.onfinish = expansion.oncancel = event => {
+      if (event.target === expansion) stage.classList.remove('expanding');
+    };
+  }
   function show(position) {
+    const opening = !dialog.open;
+    expansion?.cancel();
+    stage.classList.remove('expanding');
     index = (position + collection.length) % collection.length;
     const photo = collection[index];
     reset();
     pointers.clear();
+    image.style.visibility = '';
     image.alt = photo.alt;
     image.setAttribute('src', photo.getAttribute('src'));
     count.textContent = (index + 1) + ' / ' + collection.length;
     prev.hidden = next.hidden = collection.length === 1;
-    if (!dialog.open) dialog.showModal();
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (opening) dialog.showModal();
+    if (motion.matches) return;
+    if (opening && photo.isConnected && photo.complete) {
+      // Wait for sizing without flashing the finished frame before expansion.
+      image.style.visibility = 'hidden';
+      image.decode().then(() => {
+        if (dialog.open && collection[index] === photo && scale === 1) expandFrom(photo);
+      }).catch(() => {}).finally(() => { image.style.visibility = ''; });
+    } else {
       image.animate([{opacity: .4, clipPath:'inset(0 6%)'}, {opacity: 1, clipPath:'inset(0)'}], {duration: 350, easing: 'ease-out'});
     }
   }
   function open(card) {
+    if (actions?.select(card)) return;
     collection = cards().map(item => item.querySelector('img'));
     show(collection.indexOf(card.querySelector('img')));
   }
@@ -100,14 +134,20 @@ document.addEventListener('DOMContentLoaded', () => {
       show(0);
     }
   }
-  document.addEventListener('galleryready', openLink, {once: true});
+  const grid = document.querySelector('.portfolio-grid');
+  const actions = typeof setupCollections === 'function'
+    ? setupCollections({grid, cards, key, extra, icon, label, motion}) : null;
+  if (grid?.classList.contains('dynamic-loading')) {
+    document.addEventListener('galleryready', openLink, {once: true});
+  } else openLink();
   dialog.addEventListener('close', () => {
+    expansion?.cancel();
+    pointers.clear();
+    reset();
     const url = new URL(location.href);
     if (!url.searchParams.has('design') || location.protocol === 'file:') return;
     url.searchParams.delete('design');
     history.replaceState(history.state, '', url);
-    pointers.clear();
-    reset();
   });
   close.onclick = () => dialog.close();
   prev.onclick = () => show(index - 1);
@@ -150,6 +190,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return {d: Math.max(1, Math.hypot(a.x-b.x,a.y-b.y)), x:(a.x+b.x)/2, y:(a.y+b.y)/2};
   }
   stage.onpointerdown = e => {
+    expansion?.cancel();
     if (e.button !== 0 || pointers.size >= 2) return;
     stage.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, {x:e.clientX,y:e.clientY});
@@ -197,7 +238,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   prepare();
-  const grid = document.querySelector('.portfolio-grid');
   if (grid) new MutationObserver(prepare).observe(grid, {childList:true});
   document.addEventListener('galleryready', prepare);
   document.querySelector('.portfolio-filters')?.addEventListener('click', prepare);

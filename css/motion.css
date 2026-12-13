@@ -373,3 +373,39 @@ dialog.lightbox button[hidden] { display:none; }
 @media(prefers-reduced-motion:reduce) {
   .navbar .nav-links,.navbar .nav-links li { transition:none!important; }
 }
+/* Open from the card without clipping the photograph to the final stage. */
+.photo-stage.expanding { overflow:visible; }
+.photo-stage.expanding .lightbox-img { z-index:1; }
+.photo-tools { position:relative; z-index:2; }
+
+@keyframes golden-reflection {
+  from { transform:translateX(-160%) skewX(-24deg); }
+  to { transform:translateX(440%) skewX(-24deg); }
+}
+@keyframes open-frame {
+  from { clip-path:inset(13% 11% 13% 11% round 10px); scale:.92; }
+  to { clip-path:inset(0 round 10px); scale:1; }
+}
+@keyframes floating-photo { from { scale:1.18; translate:0 -6%; } to { scale:1.06; translate:0 2%; } }
+@keyframes focus-quote { from { scale:.9; } to { scale:1; } }
+@media(prefers-reduced-motion:no-preference) {
+  .btn { position:relative; overflow:hidden; isolation:isolate; }
+  .btn::before {
+    content:""; pointer-events:none; position:absolute; inset:-30% auto -30% 0; width:35%;
+    background:linear-gradient(90deg,transparent,#ffe3a650,#fff2c8ac,transparent);
+    transform:translateX(-160%) skewX(-24deg);
+  }
+  .btn:is(:hover,:focus-visible)::before { animation:golden-reflection .85s ease both; }
+  .lightbox[open] .photo-tools,.lightbox[open] .lightbox-action-container { animation:premiumRise .38s ease-out both; }
+  @supports (animation-timeline:view()) {
+    .intro-text, .decor-img, [data-page="index"] .portfolio-item, .decor-img img {
+      animation:focus-quote linear both; animation-timeline:view();
+      animation-range:entry 0% cover 40%;
+    }
+    .decor-img, [data-page="index"] .portfolio-item { animation-name:open-frame; }
+    .decor-img img { animation-name:floating-photo; animation-range:cover 0% cover 100%; }
+  }
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .btn { transition:translate .22s ease-out,transform .22s ease,box-shadow .22s ease,background-color .22s ease,color .22s ease; }
+}
