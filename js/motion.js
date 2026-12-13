@@ -36,15 +36,6 @@
     setTimeout(finish, 4800);
   }
 
-  const flower = document.createElement('div');
-  flower.className = 'flourish';
-  flower.setAttribute('aria-hidden','true');
-  flower.innerHTML = '<svg viewBox="0 0 104 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">' +
-    '<path pathLength="1" d="M52 37Q36 22 52 3Q68 22 52 37ZM52 37Q32 33 30 11Q40 14 45 22M52 37Q72 33 74 11Q64 14 59 22"/>' +
-    '<path pathLength="1" d="M52 37Q30 43 16 23Q26 22 34 26M52 37Q74 43 88 23Q78 22 70 26"/>' +
-    '<path fill="currentColor" stroke="none" d="M52 16l2 7-2 7-2-7zM3 19l3 4-3 4-3-4zM101 19l3 4-3 4-3-4z"/></svg>';
-  document.querySelector('.hero-content, .page-header')?.prepend(flower);
-
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   if (location.protocol !== 'file:' && !motion.matches && 'startViewTransition' in document) {
     const transition = document.createElement('style');
