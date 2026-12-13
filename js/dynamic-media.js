@@ -39,6 +39,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const originalCards = grid ? [...grid.querySelectorAll(':scope > .portfolio-item')] : [];
   if (isPortfolio && grid) grid.classList.add('dynamic-loading');
 
+  // Fill the shortest column in gallery order, without cropping portrait photos.
+  // Measure again after a resize or when an upload without dimensions loads.
+  function setSpans(entries) {
+    const gap = window.innerWidth <= 768 ? 10 : 18;
+    for (const {target, contentRect} of entries) {
+      if (contentRect.height) {
+        target.style.gridRowEnd = 'span ' + Math.ceil((contentRect.height + gap) / 4);
+      }
+    }
+  }
+  const sizeCards = isPortfolio && window.ResizeObserver && new ResizeObserver(setSpans);
+
   // One delegated filter works before and after the API replaces the cards.
   let selected = categoryKey(new URLSearchParams(location.search).get('category'));
   function applyFilter() {
@@ -58,6 +70,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     // Establish the final layout before measuring the filter animation.
     grid.classList.toggle('short-grid', visible > 0 && visible <= 3);
+    if (sizeCards) {
+      sizeCards.disconnect();
+      grid.classList.add('ranked-grid');
+      const shown = [...grid.querySelectorAll('.portfolio-item:not([hidden])')];
+      // Reserve space before the filter animation samples the final coordinates.
+      setSpans(shown.map(target => ({target, contentRect: {height: target.offsetHeight}})));
+      shown.forEach(card => sizeCards.observe(card));
+    }
   }
   if (isPortfolio && grid && filterBox) {
     filterBox.querySelectorAll('.filter-btn').forEach(button => {
@@ -241,7 +261,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ? `/api/file/${encodeURIComponent(item.id)}?v=${version}`
           : item.poster_url || '';
       image.alt = item.alt_text || item.title || '';
-      image.loading = renderedItems.length < 8 ? 'eager' : 'lazy';
+      image.loading = 'lazy';
       image.decoding = 'async';
       if (Number(item.width) > 0 && Number(item.height) > 0) {
         image.width = Number(item.width);
@@ -287,6 +307,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
     orderEntries.sort((a, b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || a.order - b.order || Number(Boolean(a.staticFallback)) - Number(Boolean(b.staticFallback)));
+
+    // The HTML is the curated catalog. Reorder only its slots, preserving uploaded
+    // photos' positions and the admin's pinned group across database refreshes.
+    const pathOf = card => new URL(card.querySelector('img').src).pathname.toLowerCase();
+    const ranks = new Map(originalCards.map((card, index) => [pathOf(card), index]));
+    for (const entry of orderEntries) entry.rank = ranks.get(pathOf(entry.node));
+    const curated = orderEntries.filter(entry => entry.rank !== undefined)
+      .sort((a,b) => Number(b.pinned) - Number(a.pinned) || a.rank - b.rank);
+    let cursor = 0;
+    orderEntries.forEach((entry, index) => {
+      if (entry.rank !== undefined) orderEntries[index] = curated[cursor++];
+    });
+    orderEntries.forEach(({node}, index) => {
+      node.querySelector('img').loading = index < 8 ? 'eager' : 'lazy';
+    });
 
     // Keep the familiar filter labels while matching by stable database category slugs.
     if (filterBox) {

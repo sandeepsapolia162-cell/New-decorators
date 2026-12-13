@@ -36,3 +36,19 @@
   .portfolio-page #sticky-filters .filter-btn:last-child:nth-child(3n+2){grid-column:2/span 2}
 }
 @media(prefers-reduced-motion:reduce){.portfolio-page .portfolio-grid *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* Row-first masonry: each image spans its natural height plus the gutter.
+   Short and shared collections use their own layouts in collections.css. */
+body.portfolio-page .portfolio-grid.ranked-grid:not(.short-grid):not(.shared-grid):not([hidden]) {
+  display:grid!important;
+  grid-template-columns:repeat(var(--gallery-columns,2),minmax(0,1fr))!important;
+  grid-auto-rows:4px;
+  align-items:start;
+  gap:0 10px!important;
+  columns:auto;
+}
+.portfolio-page .ranked-grid:not(.short-grid):not(.shared-grid) > .portfolio-item { margin:0; }
+@media(min-width:700px) { .ranked-grid { --gallery-columns:3; } }
+@media(min-width:1100px) { .ranked-grid { --gallery-columns:4; } }
+@media(min-width:769px) {
+  body.portfolio-page .portfolio-grid.ranked-grid:not(.short-grid):not(.shared-grid):not([hidden]) { column-gap:18px!important; }
+}
