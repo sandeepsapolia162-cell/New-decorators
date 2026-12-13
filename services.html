@@ -5,6 +5,7 @@
     <!-- ADD THIS LINE FOR THE BROWSER TAB LOGO -->
     <link rel="icon" type="image/png" href="images/favicon.png">
 <head>
+    <meta charset="UTF-8">
     <!-- Meta Pixel Code -->
 <script>
 !function(f,b,e,v,n,t,s)
@@ -31,24 +32,23 @@ src="https://www.facebook.com/tr?id=1368651942096373&ev=PageView&noscript=1"
 
   gtag('config', 'G-PNBDVS4V5H');
 </script>
-    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Services | Sepolia Decorators & Caterers</title>
-    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700&family=Playfair+Display:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="preload" href="fonts/cormorant.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/modern-polish.css">
-    <link rel="stylesheet" href="css/optimize.css">
-    <link rel="stylesheet" href="css/motion.css?v=pageflow-20261117">
+    <link rel="stylesheet" href="css/motion.css?v=20261213">
 </head>
-<body>
+<body data-page="services">
 
     <!-- Nav (Same as index) -->
     <nav class="navbar">
         <a href="index.html" class="logo">SEPOLIA<span>Decorators & Caterers</span></a>
-        <div class="hamburger"><span></span><span></span><span></span></div>
-                <ul class="nav-links">
+        <button class="hamburger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="navigation"><span></span><span></span><span></span></button>
+                <ul class="nav-links" id="navigation">
             <li><a href="index.html">Home</a></li>
-            <li><a href="services.html">Services</a></li>
+            <li><a aria-current="page" href="services.html">Services</a></li>
             <li><a href="portfolio.html">Portfolio</a></li>
             <!-- NEW LIKED DESIGNS LINK WITH BADGE -->
             <li><a href="liked-designs.html">Liked Designs <span class="like-badge" style="display: none;">0</span></a></li>
@@ -67,6 +67,7 @@ src="https://www.facebook.com/tr?id=1368651942096373&ev=PageView&noscript=1"
         <div class="services-preview">
             <!-- Decoration -->
             <div class="service-card text-center" style="padding: 80px 40px;">
+                <svg viewBox="0 0 80 68" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M10 61h60M15 61V31a25 25 0 0150 0v30M20 61V31a20 20 0 0140 0v30M28 61V36c0-10 8-12 12-17 4 5 12 7 12 17v25M36 12l4 4 4-4M35 22l-7-3-3 5 5 3M45 22l7-3 3 5-5 3M16 43Q5 41 5 32q7 0 11 11M64 43q11-2 11-11-7 0-11 11M10 51h14v10H10zM56 51h14v10H56z"/></svg>
                 <h2 class="section-title">Decoration</h2>
                 <p style="color: var(--clr-text-muted); margin-bottom: 30px;">From the moment guests arrive at the front gate to the intricate details of the ceiling and indoor stage, we create environments that reflect the significance of your celebration.</p>
                 <a href="decoration.html" class="btn btn-dark">Explore Decoration</a>
@@ -74,6 +75,7 @@ src="https://www.facebook.com/tr?id=1368651942096373&ev=PageView&noscript=1"
             
             <!-- Catering -->
             <div class="service-card text-center bg-dark" style="padding: 80px 40px; border:none;">
+                <svg viewBox="0 0 80 68" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true"><path d="M6 48h68l-6 6H12zM12 48a28 28 0 0156 0M19 42q2-10 14-15M40 20v-4M23 60h34M17 54v3M63 54v3M7 19h8M11 15v8M61 11h10M66 6v10"/><circle cx="40" cy="12" r="4"/></svg>
                 <h2 class="section-title text-accent">Catering</h2>
                 <p style="color: var(--clr-text-muted); margin-bottom: 30px;">An exceptional event demands exceptional cuisine. We provide premium catering services featuring diverse menus, impeccable presentation, and professional service.</p>
                 <a href="catering.html" class="btn btn-dark">View Menu</a>
@@ -118,8 +120,7 @@ src="https://www.facebook.com/tr?id=1368651942096373&ev=PageView&noscript=1"
             &copy; 2026 Sepolia Decorators & Caterers. All rights reserved.
         </div>
     </footer>
-    <script src="js/script.js" defer></script>
-    <script src="js/optimize.js" defer></script>
-        <script src="js/motion.js?v=pageflow-20261117" defer></script>
+    <script src="js/script.js?v=20261213" defer></script>
+        <script src="js/motion.js?v=20261213" defer></script>
 </body>
 </html>

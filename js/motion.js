@@ -1,16 +1,4 @@
-/* Adaptive 1-second loader & directional flow transitions for Sepolia Decorators. */
 (() => {
-  const FAST_THRESHOLD_MS = 1000;   // 1 second threshold
-  const MIN_LOADER_MS = 450;        // Minimum display time once loader appears (prevents flicker)
-  const EXIT_FLOW_WAIT_MS = 420;    // Wait for exit wave before navigating
-  const SAFETY_TIMEOUT_MS = 12000;  // Failsafe so loader can never get stuck
-
-  const NAV_KEY = 'sd_nav_mode';
-  const DIR_KEY = 'sd_nav_dir';
-  const root = document.documentElement;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  let isNavigating = false;
 
   // Build branded Sepolia loader overlay (same structure as existing site)
   const screen = document.createElement('div');
@@ -19,7 +7,7 @@
 
   const emblem = document.createElement('img');
   emblem.className = 'loader-emblem';
-  emblem.src = '/images/favicon.png';
+  emblem.src = 'images/favicon.png';
   emblem.alt = '';
 
   const brand = document.createElement('div');
@@ -32,320 +20,128 @@
   screen.append(emblem, brand, orbit);
   document.body.append(screen);
 
-  // Keep body visible with script.js's existing .page-loaded convention
   document.body.classList.add('page-loaded');
 
-  function isSlowNetwork() {
-    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    if (!conn) return false;
-    return Boolean(
-      conn.saveData ||
-      conn.effectiveType === 'slow-2g' ||
-      conn.effectiveType === '2g'
-    );
-  }
-
-  function showLoader() {
-    if (!root.classList.contains('sd-show-loader')) {
-      window.__SD_LOADER_SHOWN_AT__ = performance.now();
-      root.classList.remove('sd-flow-prep');
-      root.classList.add('sd-show-loader');
-    }
-    screen.classList.add('is-active');
-  }
-
-  function hideLoader() {
-    if (window.__SD_LOADER_TIMER__) {
-      clearTimeout(window.__SD_LOADER_TIMER__);
-      window.__SD_LOADER_TIMER__ = null;
-    }
-
-    if (!root.classList.contains('sd-show-loader') && !screen.classList.contains('is-active')) {
-      return;
-    }
-
-    const elapsed = performance.now() - (window.__SD_LOADER_SHOWN_AT__ || 0);
-    const remaining = Math.max(0, MIN_LOADER_MS - elapsed);
-
-    window.setTimeout(() => {
-      root.classList.remove('sd-show-loader');
+  const hero = document.querySelector('.hero');
+  const first = hero?.querySelector('.hero-image-bg img');
+  // Don't hide a usable page while third-party scripts or gallery photos load.
+  if (first && !first.complete) {
+    const delay = setTimeout(() => screen.classList.add('is-active'), 1200);
+    const finish = () => {
+      clearTimeout(delay);
       screen.classList.remove('is-active');
-    }, remaining);
-  }
-
-  /**
-   * Picks non-nested visible items on screen so every visible piece
-   * (navbar, hero text/buttons, section blocks, cards, footer) flows smoothly.
-   */
-  function getFlowItems() {
-    const candidates = [];
-    const pushVisible = el => {
-      if (!el || el === screen || el.classList.contains('lightbox')) return;
-      const tag = el.tagName;
-      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'LINK') return;
-      const style = window.getComputedStyle(el);
-      if (style.display === 'none' || style.visibility === 'hidden') return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) return;
-      // Focus on items in or near the viewport so the wave feels immediate
-      if (rect.bottom < -120 || rect.top > window.innerHeight + 240) return;
-      candidates.push(el);
     };
-
-    const nav = document.querySelector('nav.navbar');
-    if (nav) pushVisible(nav);
-
-    const heroContent = document.querySelector('.hero-content');
-    if (heroContent) {
-      Array.from(heroContent.children).forEach(pushVisible);
-      const indicator = document.querySelector('.scroll-indicator');
-      if (indicator) pushVisible(indicator);
-    }
-
-    const pageHeader = document.querySelector('header.page-header');
-    if (pageHeader) {
-      const container = pageHeader.querySelector('.container') || pageHeader;
-      Array.from(container.children).forEach(pushVisible);
-    }
-
-    document.querySelectorAll('body > section, body > main > *, body > footer').forEach(block => {
-      const rect = block.getBoundingClientRect();
-      if (rect.bottom < -120 || rect.top > window.innerHeight + 240) return;
-      const inner = block.querySelector(':scope > .container');
-      if (inner && inner.children.length > 0) {
-        Array.from(inner.children).forEach(pushVisible);
-      } else {
-        pushVisible(block);
-      }
-    });
-
-    // Remove any element that is a descendant of another selected item
-    const unique = candidates.filter((el, idx, arr) =>
-      arr.indexOf(el) === idx && !arr.some(other => other !== el && other.contains(el))
-    );
-
-    unique.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-    return unique;
+    first.addEventListener('load', finish, {once:true});
+    first.addEventListener('error', finish, {once:true});
+    setTimeout(finish, 4800);
   }
 
-  /**
-   * Determines whether the clicked link moves forward (left exit) or backward (right exit)
-   * based on its position in the navbar relative to the current page.
-   */
-  function getDirection(destinationUrl) {
-    const navLinks = Array.from(document.querySelectorAll('.navbar .nav-links a[href]'));
-    const currentPath = window.location.pathname.replace(/\/index\.html$/, '/');
-    const targetPath = destinationUrl.pathname.replace(/\/index\.html$/, '/');
+  const flower = document.createElement('div');
+  flower.className = 'flourish';
+  flower.setAttribute('aria-hidden','true');
+  flower.innerHTML = '<svg viewBox="0 0 104 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">' +
+    '<path pathLength="1" d="M52 37Q36 22 52 3Q68 22 52 37ZM52 37Q32 33 30 11Q40 14 45 22M52 37Q72 33 74 11Q64 14 59 22"/>' +
+    '<path pathLength="1" d="M52 37Q30 43 16 23Q26 22 34 26M52 37Q74 43 88 23Q78 22 70 26"/>' +
+    '<path fill="currentColor" stroke="none" d="M52 16l2 7-2 7-2-7zM3 19l3 4-3 4-3-4zM101 19l3 4-3 4-3-4z"/></svg>';
+  document.querySelector('.hero-content, .page-header')?.prepend(flower);
 
-    const currentIdx = navLinks.findIndex(a => {
-      try {
-        return new URL(a.href, window.location.href).pathname.replace(/\/index\.html$/, '/') === currentPath;
-      } catch (_) { return false; }
-    });
-
-    const targetIdx = navLinks.findIndex(a => {
-      try {
-        return new URL(a.href, window.location.href).pathname.replace(/\/index\.html$/, '/') === targetPath;
-      } catch (_) { return false; }
-    });
-
-    if (currentIdx !== -1 && targetIdx !== -1 && targetIdx < currentIdx) {
-      return 'back';
-    }
-    return 'forward';
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  if (location.protocol !== 'file:' && !motion.matches && 'startViewTransition' in document) {
+    const transition = document.createElement('style');
+    transition.textContent = '@view-transition { navigation:auto; }';
+    document.head.append(transition);
   }
-
-  function clearFlowClasses() {
-    document.querySelectorAll('.sd-flow-item').forEach(el => {
-      el.classList.remove(
-        'sd-flow-item',
-        'sd-flow-exit-left',
-        'sd-flow-exit-right',
-        'sd-flow-pre-from-right',
-        'sd-flow-pre-from-left',
-        'sd-flow-enter'
-      );
-      el.style.removeProperty('--sd-delay');
-    });
+  const reveal = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const el = entry.target;
+      reveal.unobserve(el);
+      if (motion.matches) continue;
+      const picture = el.matches('.portfolio-item,.decor-img');
+      const delay = picture ? Math.min(3,Math.floor(entry.boundingClientRect.left / innerWidth * 4)) * 65 : 0;
+      el.animate([
+        picture ? {clipPath:'inset(0 0 100% 0)', translate:'0 32px'} : {opacity:0, translate:'0 42px'},
+        {opacity:1, translate:'0 0', ...(picture && {clipPath:'inset(0)'})}
+      ], {duration:picture ? 900 : 740, delay, fill:'backwards', easing:'cubic-bezier(.2,.72,.19,1)'});
+    }
+  }, {rootMargin:'0px 0px 30px'});
+  document.querySelectorAll('.intro-text,.section-title,.service-card,.decor-img,.decor-text,.contact-info,.contact-form-wrapper,section > p,.footer-grid').forEach(el => reveal.observe(el));
+  const grid = document.querySelector('.portfolio-grid');
+  if (grid) {
+    const observeCards = () => grid.querySelectorAll('.portfolio-item').forEach(card => reveal.observe(card));
+    observeCards();
+    new MutationObserver(observeCards).observe(grid,{childList:true});
+    document.querySelector('.portfolio-filters')?.addEventListener('click', observeCards);
   }
+  if (!hero) return;
 
-  function runEnterFlow() {
-    const mode = sessionStorage.getItem(NAV_KEY);
-    const dir = sessionStorage.getItem(DIR_KEY) || 'forward';
-    sessionStorage.removeItem(NAV_KEY);
-    sessionStorage.removeItem(DIR_KEY);
-
-    if (reducedMotion || mode !== 'flow' || root.classList.contains('sd-show-loader')) {
-      root.classList.remove('sd-flow-prep');
-      return;
-    }
-
-    const items = getFlowItems();
-    const preClass = dir === 'back' ? 'sd-flow-pre-from-left' : 'sd-flow-pre-from-right';
-
-    items.forEach((el, i) => {
-      el.classList.add('sd-flow-item', preClass);
-      el.style.setProperty('--sd-delay', `${Math.min(i * 35, 240)}ms`);
-    });
-
-    // Force layout before animating into place
-    void document.body.offsetHeight;
-    root.classList.remove('sd-flow-prep');
-
-    requestAnimationFrame(() => {
-      items.forEach(el => {
-        el.classList.remove(preClass);
-        el.classList.add('sd-flow-enter');
-      });
-
-      window.setTimeout(clearFlowClasses, 760);
-    });
+  const backdrop = hero.querySelector('.hero-image-bg');
+  const slides = [first, new Image(), new Image()];
+  const sources = [first.src, 'images/front-gate/file_00000000880c820896693d9505ab4f6e.webp', 'images/walkway/walkway1.webp'];
+  const controls = document.createElement('div');
+  controls.className = 'reel';
+  controls.innerHTML =
+    '<button class="reel-prev" aria-label="Previous photograph"><svg viewBox="0 0 32 24"><path d="M29 12H3m10-10L3 12l10 10"/></svg></button>' +
+    '<span class="reel-number">01</span><span class="reel-line"><i></i></span><span>03</span>' +
+    '<button class="reel-next" aria-label="Next photograph"><svg viewBox="0 0 32 24"><path d="M3 12h26M19 2l10 10-10 10"/></svg></button>' +
+    '<button class="reel-toggle" aria-label="Pause slideshow"><svg viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></svg></button>';
+  hero.append(controls);
+  first.classList.add('current');
+  const toggle = controls.querySelector('.reel-toggle');
+  const line = controls.querySelector('i');
+  const duration = 7500;
+  let current = 0, request = 0, visible = true;
+  let paused = motion.matches || !!navigator.connection?.saveData;
+  const progress = line.animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}], {duration,fill:'forwards'});
+  function sync() {
+    toggle.setAttribute('aria-label', paused ? 'Play slideshow' : 'Pause slideshow');
+    toggle.querySelector('path').setAttribute('d', paused ? 'M6 4l13 8-13 8Z' : 'M8 4v16M16 4v16');
+    const playing = visible && !paused && !document.hidden;
+    hero.classList.toggle('still', !playing);
+    if (playing) progress.play();
+    else progress.pause();
   }
-
-  function runExitFlowAndNavigate(targetHref, dir) {
-    if (reducedMotion) {
-      window.location.assign(targetHref);
-      return;
+  async function change(step) {
+    const id = ++request;
+    const target = (current + step + slides.length) % slides.length;
+    const incoming = slides[target];
+    if (!incoming.getAttribute('src')) {
+      incoming.src = sources[target];
+      incoming.alt = target === 1 ? 'Floral entrance at night' : 'Gold draped walkway';
     }
-
-    const items = getFlowItems();
-    const exitClass = dir === 'back' ? 'sd-flow-exit-right' : 'sd-flow-exit-left';
-
-    items.forEach((el, i) => {
-      el.classList.add('sd-flow-item');
-      el.style.setProperty('--sd-delay', `${Math.min(i * 32, 200)}ms`);
-    });
-
-    void document.body.offsetHeight;
-
-    requestAnimationFrame(() => {
-      items.forEach(el => el.classList.add(exitClass));
-    });
-
-    window.setTimeout(() => {
-      window.location.assign(targetHref);
-    }, EXIT_FLOW_WAIT_MS);
+    try { await incoming.decode(); }
+    catch { if (id === request) { paused = true; sync(); } return; }
+    if (id !== request) return;
+    const previous = slides[current];
+    backdrop.append(incoming);
+    previous.className = 'outgoing';
+    incoming.className = step > 0 ? 'current forward' : 'current backward';
+    current = target;
+    controls.querySelector('.reel-number').textContent = '0'+(current+1);
+    // Never remove a slide that has become active again after a quick reversal.
+    setTimeout(() => {
+      if (previous !== slides[current] && previous.className === 'outgoing') previous.remove();
+    }, 1400);
+    progress.currentTime = 0;
+    sync();
   }
-
-  // Fallback check in case the inline <head> snippet wasn't added yet
-  const initialMode = sessionStorage.getItem(NAV_KEY);
-  if (initialMode === 'slow' || (!initialMode && isSlowNetwork())) {
-    showLoader();
-  } else if (!window.__SD_LOADER_TIMER__ && document.readyState !== 'complete') {
-    window.__SD_LOADER_TIMER__ = window.setTimeout(() => {
-      if (document.readyState !== 'complete') showLoader();
-    }, FAST_THRESHOLD_MS);
-  }
-
-  // Run incoming flow as soon as DOM is ready
-  runEnterFlow();
-
-  // Hide loader once full page + images finish loading
-  if (document.readyState === 'complete') {
-    hideLoader();
-  } else {
-    window.addEventListener('load', hideLoader);
-  }
-
-  // Intercept same-site links in capture phase so script.js's old 500ms handler doesn't interfere
-  document.addEventListener('click', event => {
-    if (isNavigating || event.defaultPrevented) return;
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-    const link = event.target.closest('a[href]');
-    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
-
-    const rawHref = link.getAttribute('href') || '';
-    if (
-      !rawHref ||
-      rawHref.startsWith('#') ||
-      rawHref.startsWith('mailto:') ||
-      rawHref.startsWith('tel:') ||
-      rawHref.startsWith('javascript:')
-    ) {
-      return;
-    }
-
-    let destination;
-    try {
-      destination = new URL(link.href, window.location.href);
-    } catch (_) {
-      return;
-    }
-
-    if (destination.origin !== window.location.origin) return;
-    if (destination.pathname === window.location.pathname && destination.search === window.location.search) {
-      return;
-    }
-
-    // Stop script.js's older click transition from running in parallel
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    isNavigating = true;
-
-    const dir = getDirection(destination);
-
-    // Slow network detected immediately: skip flow, show logo loader
-    if (isSlowNetwork()) {
-      sessionStorage.setItem(NAV_KEY, 'slow');
-      showLoader();
-      window.location.assign(destination.href);
-      return;
-    }
-
-    // Race a pre-fetch of the target page against the 1-second threshold
-    const controller = new AbortController();
-    let settled = false;
-
-    const slowTimer = window.setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      controller.abort();
-      sessionStorage.setItem(NAV_KEY, 'slow');
-      showLoader();
-      window.location.assign(destination.href);
-    }, FAST_THRESHOLD_MS);
-
-    fetch(destination.href, {
-      credentials: 'same-origin',
-      signal: controller.signal
-    })
-      .then(res => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(slowTimer);
-
-        if (res.ok) {
-          sessionStorage.setItem(NAV_KEY, 'flow');
-          sessionStorage.setItem(DIR_KEY, dir);
-          runExitFlowAndNavigate(destination.href, dir);
-        } else {
-          sessionStorage.setItem(NAV_KEY, 'slow');
-          showLoader();
-          window.location.assign(destination.href);
-        }
-      })
-      .catch(() => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(slowTimer);
-        sessionStorage.setItem(NAV_KEY, 'slow');
-        showLoader();
-        window.location.assign(destination.href);
-      });
-  }, true);
-
-  // Clean up if user navigates back/forward from browser cache (bfcache)
-  window.addEventListener('pageshow', event => {
-    isNavigating = false;
-    document.body.classList.add('page-loaded');
-    if (event.persisted) {
-      root.classList.remove('sd-show-loader', 'sd-flow-prep');
-      screen.classList.remove('is-active');
-      clearFlowClasses();
-    }
-  });
-
-  // Failsafe timeout
-  window.setTimeout(hideLoader, SAFETY_TIMEOUT_MS);
+  controls.querySelector('.reel-next').onclick = () => change(1);
+  controls.querySelector('.reel-prev').onclick = () => change(-1);
+  let touch;
+  hero.addEventListener('touchstart', event => {
+    touch = event.touches.length === 1 && !event.target.closest('button,a') ? event.touches[0] : null;
+  }, {passive:true});
+  hero.addEventListener('touchend', event => {
+    if (!touch) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - touch.clientX;
+    if (Math.abs(dx) > Math.max(50, 1.6 * Math.abs(end.clientY - touch.clientY))) change(dx < 0 ? 1 : -1);
+    touch = null;
+  }, {passive:true});
+  toggle.onclick = () => { paused = !paused; sync(); };
+  progress.onfinish = () => change(1);
+  document.addEventListener('visibilitychange', sync);
+  new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); }).observe(hero);
+  motion.addEventListener('change', () => { paused = motion.matches; sync(); });
+  sync();
 })();

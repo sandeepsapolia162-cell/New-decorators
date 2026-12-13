@@ -36,35 +36,52 @@ document.addEventListener('DOMContentLoaded', async () => {
   const featuredVideos = document.querySelector('#featuredVideos');
   const featuredVideoSection = document.querySelector('#featured-video-section');
   const filterBox = document.querySelector('.portfolio-filters');
-  const originalGrid = grid?.innerHTML;
-  const originalFilters = filterBox?.innerHTML;
   const originalCards = grid ? [...grid.querySelectorAll(':scope > .portfolio-item')] : [];
   if (isPortfolio && grid) grid.classList.add('dynamic-loading');
 
-  // The static gallery also gets usable counted filters before the API responds.
-  if(isPortfolio&&grid&&filterBox){
-    const addCount=(button,count)=>{const badge=document.createElement('span');badge.className='filter-count';badge.textContent=String(count);button.append(badge);};
-    if(!filterBox.querySelector('[data-filter="all"]')){const all=document.createElement('button');all.className='filter-btn';all.dataset.filter='all';all.textContent='All';filterBox.prepend(all);}
-    filterBox.querySelectorAll('.filter-btn').forEach(button=>{const key=categoryKey(button.dataset.filter);if(button.querySelector('.filter-count'))return;button.textContent=button.dataset.filter==='all'?'All':(CATEGORY_LABELS[key]||button.textContent.trim());addCount(button,button.dataset.filter==='all'?originalCards.length:originalCards.filter(card=>categoryKey(card.dataset.category)===key).length);});
-    filterBox.addEventListener('click',event=>{const button=event.target.closest('.filter-btn');if(!button)return;filterBox.querySelectorAll('.filter-btn').forEach(item=>item.classList.toggle('active',item===button));const isVideo=button.dataset.filter==='video-gallery';if(videoSection){videoSection.hidden=!isVideo;}if(grid){grid.hidden=isVideo;}if(!isVideo){grid.querySelectorAll('.portfolio-item').forEach(card=>card.hidden=button.dataset.filter!=='all'&&categoryKey(card.dataset.category)!==button.dataset.filter);}});
+  // One delegated filter works before and after the API replaces the cards.
+  let selected = categoryKey(new URLSearchParams(location.search).get('category'));
+  function applyFilter() {
+    const buttons = [...filterBox.querySelectorAll('.filter-btn')];
+    const current = buttons.find(button => !button.disabled && button.dataset.filter === selected) || buttons[0];
+    const key = current.dataset.filter;
+    buttons.forEach(button => {
+      button.classList.toggle('active', button === current);
+      button.setAttribute('aria-pressed', String(button === current));
+    });
+    grid.hidden = key === 'video-gallery';
+    if (videoSection) videoSection.hidden = !grid.hidden;
+    grid.querySelectorAll('.portfolio-item').forEach(card => {
+      card.hidden = key !== 'all' && categoryKey(card.dataset.category) !== key;
+    });
+  }
+  if (isPortfolio && grid && filterBox) {
+    filterBox.querySelectorAll('.filter-btn').forEach(button => {
+      const key = button.dataset.filter;
+      const badge = document.createElement('span');
+      badge.className = 'filter-count';
+      badge.textContent = originalCards.filter(card => key === 'all' || categoryKey(card.dataset.category) === key).length;
+      button.append(badge);
+    });
+    applyFilter();
+    filterBox.addEventListener('click', event => {
+      const button = event.target.closest('.filter-btn');
+      if (!button) return;
+      selected = button.dataset.filter;
+      applyFilter();
+      const url = new URL(location.href);
+      if (selected === 'all') url.searchParams.delete('category');
+      else url.searchParams.set('category', selected);
+      if (location.protocol !== 'file:') history.replaceState(history.state, '', url);
+      if (filterBox.getBoundingClientRect().top <= document.querySelector('.navbar').offsetHeight + 2) {
+        grid.parentElement.scrollIntoView({ behavior: 'instant' });
+      }
+    });
   }
 
   try {
-    // Reveal only sections and filters. The gallery itself is visible without an observer.
-    if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const observer = new IntersectionObserver(entries => entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('soft-revealed');
-          observer.unobserve(entry.target);
-        }
-      }), { rootMargin: '0px 0px -40px 0px', threshold: .05 });
-      document.querySelectorAll('.decor-section, .portfolio-filters').forEach(element => {
-        element.classList.add('soft-reveal');
-        observer.observe(element);
-      });
-    }
-
-    const response = await fetch('/api/media', { headers: { Accept: 'application/json' } });
+    if (location.protocol === 'file:') return;
+    const response = await fetch('/api/media', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });
     if (!response.ok) throw new Error(`Media API returned ${response.status}`);
     const media = await response.json();
 
@@ -94,6 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           fragment.append(card);
         });
         grid.replaceChildren(fragment);
+        LikeManager.injectHearts();
       }
       if(featuredVideos&&featuredVideoSection){
         const fragment=document.createDocumentFragment();
@@ -131,13 +149,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Empty, malformed, or unavailable API data leaves every original card in place.
     if (!grid || !Array.isArray(media) || media.length === 0) return;
-    const categoryResponse = await fetch('/api/categories', { headers: { Accept: 'application/json' } });
+    const categoryResponse = await fetch('/api/categories', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });
     if (!categoryResponse.ok) throw new Error(`Category API returned ${categoryResponse.status}`);
     const categories = await categoryResponse.json();
     if (!Array.isArray(categories)) throw new Error('Category API did not return a list');
 
     const originalFilterLabels = new Map((filterBox ? [...filterBox.querySelectorAll('.filter-btn')] : [])
-      .map(button => [categoryKey(button.dataset.filter), button.textContent.trim()]));
+      .map(button => [categoryKey(button.dataset.filter), button.firstChild.textContent.trim()]));
 
     // Build all dynamic cards off-screen first; any construction error leaves the old grid intact.
     const dynamicByCategory = new Map();
@@ -255,6 +273,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const keys = [...new Set([
         ...categories.map(category => categoryKey(category.name || category.slug)),
         ...staticCategories,
+        'video-gallery',
         ...renderedItems.map(entry => entry.key)
       ])];
       for (const key of keys) {
@@ -276,28 +295,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // static cards. Re-run its idempotent injector after dynamic cards are in place.
     if (typeof LikeManager !== 'undefined' && typeof LikeManager.injectHearts === 'function') LikeManager.injectHearts();
 
-    const applyFilter = filter => {
-      const isVideo = filter === 'video-gallery';
-      if (videoSection) videoSection.hidden = !isVideo;
-      if (grid) grid.hidden = isVideo;
-      if (!isVideo) {
-        grid.querySelectorAll('.portfolio-item').forEach(card => {
-          card.hidden = filter !== 'all' && categoryKey(card.dataset.category) !== filter;
-        });
-      }
-    };
-    filterBox?.addEventListener('click', event => {
-      const button = event.target.closest('.filter-btn');
-      if (!button) return;
-      filterBox.querySelectorAll('.filter-btn').forEach(candidate => candidate.classList.toggle('active', candidate === button));
-      applyFilter(button.dataset.filter);
-    });
-    const requestedKey = categoryKey(new URLSearchParams(location.search).get('category'));
-    const initial = requestedKey && requestedKey !== ''
-      ? [...(filterBox?.querySelectorAll('.filter-btn') || [])].find(button => button.dataset.filter === requestedKey)
-      : null;
-    (initial || filterBox?.querySelector('.filter-btn[data-filter="all"]'))?.click();
-
     const revealImages=()=>grid.querySelectorAll('img').forEach(image=>image.classList.add('loaded'));
     grid.querySelectorAll('img').forEach(image => {
       if (image.complete) image.classList.add('loaded');
@@ -306,37 +303,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     window.setTimeout(revealImages,2000);
 
-    const viewer = document.createElement('dialog');
-    viewer.className = 'dynamic-viewer';
-    viewer.setAttribute('aria-label', 'Media preview');
-    viewer.innerHTML = '<button class="viewer-close" aria-label="Close preview">×</button><button class="viewer-nav viewer-prev" aria-label="Previous item">‹</button><div class="viewer-content"></div><button class="viewer-nav viewer-next" aria-label="Next item">›</button><p class="viewer-caption"></p><p class="viewer-counter" aria-live="polite"></p>';
-    document.body.append(viewer);
-    let viewerIndex=-1,touchX=null;
-    const close = () => { viewer.close(); viewer.querySelector('.viewer-content').replaceChildren(); };
-    viewer.querySelector('.viewer-close').onclick = close;
-    const openEntry=entry=>{viewerIndex=renderedItems.indexOf(entry);const item=entry.item,content=viewer.querySelector('.viewer-content');content.replaceChildren();if(item.type==='video'){if(item.source==='youtube'||item.source==='vimeo'){const frame=document.createElement('iframe');frame.src=item.source==='youtube'?item.external_url.replace('https://www.youtube.com/watch?v=','https://www.youtube-nocookie.com/embed/'):item.external_url.replace('https://vimeo.com/','https://player.vimeo.com/video/');frame.title=item.title||'Portfolio video';frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;content.append(frame);}else{const video=document.createElement('video');video.src=`/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at||'1')}`;video.poster=item.poster_url||'';video.controls=true;video.playsInline=true;content.append(video);}}else{const image=document.createElement('img');image.src=item.source==='static'?item.external_url:`/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at||'1')}`;image.alt=item.alt_text||item.title||'';content.append(image);}viewer.querySelector('.viewer-caption').textContent=item.caption||'';viewer.querySelector('.viewer-counter').textContent=`${viewerIndex+1} / ${renderedItems.length}`;for(const n of [-1,1]){const next=renderedItems[(viewerIndex+n+renderedItems.length)%renderedItems.length];if(next.item.type==='image'){const pre=new Image();pre.src=next.item.source==='static'?next.item.external_url:`/api/file/${encodeURIComponent(next.item.id)}`;}}if(!viewer.open)viewer.showModal();};
-    const moveViewer=step=>{if(!renderedItems.length)return;openEntry(renderedItems[(viewerIndex+step+renderedItems.length)%renderedItems.length]);};
-    viewer.querySelector('.viewer-prev').onclick=()=>moveViewer(-1);viewer.querySelector('.viewer-next').onclick=()=>moveViewer(1);
-    viewer.addEventListener('touchstart',event=>{touchX=event.changedTouches[0].clientX;},{passive:true});viewer.addEventListener('touchend',event=>{if(touchX===null)return;const dx=event.changedTouches[0].clientX-touchX;if(Math.abs(dx)>45)moveViewer(dx<0?1:-1);touchX=null;},{passive:true});
-    viewer.addEventListener('click', event => { if (event.target === viewer) close(); });
-    document.addEventListener('keydown', event => { if (!viewer.open)return;if(event.key==='Escape')close();if(event.key==='ArrowLeft')moveViewer(-1);if(event.key==='ArrowRight')moveViewer(1); });
-    grid.addEventListener('click', event => {
-      const card = event.target.closest('.portfolio-item');
-      if (!card) return;
-      const entry = renderedItems.find(candidate => candidate.item.id === card.dataset.mediaId);
-      if (!entry) return; // Static fallback cards keep their original lightbox behavior.
-      // Let the site's established lightbox open so its like and WhatsApp
-      // controls remain available for API-rendered images too.
-    });
   } catch (error) {
     console.info('Using original static gallery fallback.', error);
-    if (isPortfolio && grid && originalGrid !== undefined) {
-      grid.innerHTML = originalGrid;
-      grid.classList.remove('soft-reveal', 'soft-revealed');
-      grid.querySelectorAll('.portfolio-item').forEach(card => card.classList.add('is-visible'));
-      if (filterBox && originalFilters !== undefined) filterBox.innerHTML = originalFilters;
-    }
   } finally {
     grid?.classList.remove('dynamic-loading');
+    if (isPortfolio) {
+      const videos = filterBox.querySelector('[data-filter="video-gallery"]');
+      if (videos) {
+        const count = videoGallery.childElementCount;
+        videos.querySelector('.filter-count').textContent = count;
+        videos.disabled = !count;
+      }
+      applyFilter();
+    }
+    document.dispatchEvent(new Event('galleryready'));
   }
 });

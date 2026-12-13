@@ -24,6 +24,8 @@ function serveStatic(filePath, res) {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
+    '.woff2': 'font/woff2',
+    '.pdf': 'application/pdf',
     '.svg': 'image/svg+xml',
     '.ico': 'image/x-icon'
   };

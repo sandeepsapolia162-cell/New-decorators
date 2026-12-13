@@ -33,156 +33,42 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // 2. Navbar Scroll Effect (Changes text color dynamically)
     const navbar = document.querySelector('.navbar');
-    if (navbar) {
-        window.addEventListener('scroll', () => {
-            if (window.scrollY > 50) {
-                navbar.classList.add('scrolled');
-            } else {
-                navbar.classList.remove('scrolled');
-            }
-        });
+    const toggle = navbar.querySelector('.hamburger');
+    const links = navbar.querySelector('.nav-links');
+    const compact = matchMedia('(max-width: 991px)');
+    function menu(open) {
+        toggle.setAttribute('aria-expanded', String(open));
+        links.inert = compact.matches && !open;
+        links.classList.toggle('active', open);
+        toggle.classList.toggle('active', open);
+        document.body.classList.toggle('menu-open', open);
     }
-
-    // 3. Mobile Menu Toggle
-    const hamburger = document.querySelector('.hamburger');
-    const navLinks = document.querySelector('.nav-links');
-    if (hamburger && navLinks) {
-        hamburger.addEventListener('click', () => {
-            hamburger.classList.toggle('active');
-            navLinks.classList.toggle('active');
-        });
-    }
-
-    // 4. Subtle Premium Fade-Up Animations
-    const fadeElements = document.querySelectorAll('.fade-up');
-    const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                entry.target.classList.add('visible');
-                observer.unobserve(entry.target);
-            }
-        });
-    }, { threshold: 0.1 });
-    
-    fadeElements.forEach(el => observer.observe(el));
-
-    // ==========================================
-// PORTFOLIO FILTERING (FORCE OVERRIDE)
-// ==========================================
-const filterBtns = document.querySelectorAll('.filter-btn');
-
-if (filterBtns.length > 0) {
-    filterBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            // Change active button color
-            filterBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            const filterValue = btn.getAttribute('data-filter');
-            const portfolioItems = document.querySelectorAll('.portfolio-item');
-
-            portfolioItems.forEach(item => {
-                const itemCategory = item.getAttribute('data-category');
-                
-                if (filterValue === 'all' || itemCategory === filterValue) {
-                    // Force show
-                    item.style.setProperty('display', 'block', 'important');
-                } else {
-                    // Force hide
-                    item.style.setProperty('display', 'none', 'important');
-                }
-            });
-        });
+    menu(false);
+    toggle.addEventListener('click', () => {
+        links.classList.add('menu-ready');
+        menu(!links.classList.contains('active'));
     });
-}
-// ==========================================
-// LIGHTBOX (FIXED: NO EMPTY SPACE CLICKS)
-// ==========================================
-const portfolioGrid = document.querySelector('.portfolio-grid');
-
-if (portfolioGrid) {
-    portfolioGrid.addEventListener('click', (e) => {
-        // Only trigger if an actual portfolio item (or its child) was clicked!
-        const clickedItem = e.target.closest('.portfolio-item');
-        
-        if (!clickedItem) return; // If they clicked empty space, do nothing.
-
-        const img = clickedItem.querySelector('img');
-        if (img) {
-            // Add your code here that opens the lightbox using img.src
-            // Example:
-            // document.getElementById('lightboxImg').src = img.src;
-            // document.getElementById('lightbox').style.display = 'flex';
+    compact.addEventListener('change', () => {
+        links.classList.remove('menu-ready');
+        menu(false);
+    });
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && links.classList.contains('active')) {
+            menu(false);
+            toggle.focus();
         }
     });
-}
-
-    // 6. LIGHTBOX GALLERY (Fullscreen Image Zoom/Viewer)
-    const lightbox = document.getElementById('lightbox');
-    if (lightbox) {
-        const lightboxImg = lightbox.querySelector('.lightbox-img');
-        const closeBtn = lightbox.querySelector('.lightbox-close');
-        const prevBtn = lightbox.querySelector('.lightbox-prev');
-        const nextBtn = lightbox.querySelector('.lightbox-next');
-        let currentIndex = 0;
-        let currentItems = [];
-
-        // Open Lightbox when clicking any portfolio item
-        document.addEventListener('click', (e) => {
-            const portfolioItem = e.target.closest('.portfolio-item');
-            if (portfolioItem) {
-                // Get currently visible items (respecting active category filters)
-                currentItems = Array.from(document.querySelectorAll('.portfolio-item')).filter(i => i.style.display !== 'none');
-                currentIndex = currentItems.indexOf(portfolioItem);
-                
-                const img = portfolioItem.querySelector('img');
-                if (img) {
-                    lightboxImg.src = img.src;
-                    lightbox.classList.add('active');
-                }
-            }
-        });
-
-        const updateLightbox = () => {
-            if (currentItems.length > 0 && currentItems[currentIndex]) {
-                const img = currentItems[currentIndex].querySelector('img');
-                if (img) lightboxImg.src = img.src;
-            }
-        };
-
-        const closeLightbox = () => { lightbox.classList.remove('active'); };
-        
-        const nextImage = () => {
-            if (currentItems.length === 0) return;
-            currentIndex = (currentIndex + 1) % currentItems.length;
-            updateLightbox();
-        };
-
-        const prevImage = () => {
-            if (currentItems.length === 0) return;
-            currentIndex = (currentIndex - 1 + currentItems.length) % currentItems.length;
-            updateLightbox();
-        };
-
-        if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
-        if (nextBtn) nextBtn.addEventListener('click', nextImage);
-        if (prevBtn) prevBtn.addEventListener('click', prevImage);
-        
-        // Close if clicking outside the image background
-        lightbox.addEventListener('click', (e) => {
-            if (e.target === lightbox) closeLightbox();
-        });
-
-        // Keyboard Navigation (Esc to close, Left/Right arrows to flip images)
-        document.addEventListener('keydown', (e) => {
-            if (!lightbox.classList.contains('active')) return;
-            if (e.key === 'Escape') closeLightbox();
-            if (e.key === 'ArrowRight') nextImage();
-            if (e.key === 'ArrowLeft') prevImage();
-        });
-    }
+    document.addEventListener('click', e => {
+        if (!toggle.contains(e.target) && links.classList.contains('active')) menu(false);
+    });
+    navbar.addEventListener('focusout', e => {
+        if (e.relatedTarget && !navbar.contains(e.relatedTarget)) menu(false);
+    });
+    const syncNav = () => navbar.classList.toggle('scrolled', window.scrollY > 50);
+    syncNav();
+    window.addEventListener('scroll', syncNav, { passive: true });
+    window.addEventListener('pageshow', () => { menu(false); syncNav(); });
 
     // 7. WHATSAPP FORM SUBMISSION INTEGRATION
     const whatsappSubmitBtn = document.getElementById('whatsappSubmitBtn');
@@ -261,93 +147,15 @@ if (ajaxContactForm) {
 }
 });
 // ==========================================
-// AUTO-FILTER PORTFOLIO FROM URL PARAMETERS
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    // 1. Check if we are on the portfolio page and if there is a category in the URL
-    const urlParams = new URLSearchParams(window.location.search);
-    const categoryToOpen = urlParams.get('category');
-
-    if (categoryToOpen) {
-        // 2. Find the button that matches the category from the link
-        const targetButton = document.querySelector(`.filter-btn[data-filter="${categoryToOpen}"]`);
-        
-        if (targetButton) {
-            // 3. Programmatically "click" the button to trigger your existing filter logic!
-            setTimeout(() => {
-                targetButton.click();
-            }, 100); // Tiny 100ms delay ensures the grid has loaded before filtering
-        }
-    }
-});
-// ==========================================
-// SCROLL ANIMATIONS (INTERSECTION OBSERVER)
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    // 1. Set up the observer rules
-    const observerOptions = {
-        root: null,
-        rootMargin: '800px', // Tells the browser to trigger 800px BEFORE you reach the image
-        threshold: 0 
-    };
-
-    // 2. Create the observer
-    const scrollObserver = new IntersectionObserver((entries, observer) => {
-        entries.forEach(entry => {
-            if (entry.isIntersecting) {
-                // Add the visible class to trigger the CSS animation
-                entry.target.classList.add('is-visible');
-                // Stop observing once animated so it doesn't repeat infinitely
-                observer.unobserve(entry.target);
-            }
-        });
-    }, observerOptions);
-
-    // 3. Find all elements that need animating and observe them
-    const animatedElements = document.querySelectorAll('.fade-up, .portfolio-item, .service-card');
-    
-    animatedElements.forEach(el => {
-        scrollObserver.observe(el);
-    });
-});
-// ==========================================
-// PREMIUM MOBILE MENU TOGGLE
-// ==========================================
-document.addEventListener('DOMContentLoaded', () => {
-    const hamburger = document.querySelector('.hamburger');
-    const navLinks = document.querySelector('.nav-links');
-    
-    if (hamburger && navLinks) {
-        // Remove any old click listeners by cloning the button
-        const newHamburger = hamburger.cloneNode(true);
-        hamburger.parentNode.replaceChild(newHamburger, hamburger);
-        
-        // Add the new click logic
-        newHamburger.addEventListener('click', () => {
-            navLinks.classList.toggle('active');
-            newHamburger.classList.toggle('active');
-            document.body.classList.toggle('menu-open');
-        });
-
-        // Close menu if user clicks the dark overlay outside the menu
-        document.addEventListener('click', (e) => {
-            if (document.body.classList.contains('menu-open') && !navLinks.contains(e.target) && !newHamburger.contains(e.target)) {
-                navLinks.classList.remove('active');
-                newHamburger.classList.remove('active');
-                document.body.classList.remove('menu-open');
-            }
-        });
-    }
-});
-// ==========================================
 // FLOATING WHATSAPP BUTTON (EXCEPT CONTACT PAGE)
 // ==========================================
 document.addEventListener('DOMContentLoaded', () => {
     // Check if the current URL does NOT contain 'contact.html'
-    if (!window.location.href.includes('contact.html')) {
+    if (document.body.dataset.page !== 'contact') {
         const waButton = document.createElement('a');
         waButton.href = 'https://wa.me/917051129659'; // Your exact WhatsApp number
         waButton.target = '_blank';
+        waButton.setAttribute('aria-label', 'WhatsApp');
         waButton.className = 'whatsapp-float';
         
         // Crisp, lightweight WhatsApp SVG Icon
@@ -572,14 +380,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!hero) {
             window.scrollTo({
                 top: 0,
-                behavior: "smooth"
+                behavior: "auto"
             });
 
             return;
         }
 
         hero.scrollIntoView({
-            behavior: "smooth",
+            behavior: "auto",
             block: "start"
         });
     }
@@ -880,6 +688,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const imgSrc = lightboxImg.src;
             if (!imgSrc) return;
             
+            if (location.protocol === 'file:') {
+                const link = document.createElement('a');
+                link.download = imgSrc.split('/').pop();
+                link.href = imgSrc;
+                link.click();
+                return;
+            }
+
             // Visual feedback animation on the button
             const originalText = downloadBtn.innerHTML;
             downloadBtn.innerHTML = 'Downloading...';
@@ -916,44 +732,12 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ==========================================
-// SMOOTH PAGE TRANSITIONS
-// ==========================================
-// ==========================================
-// SMOOTH PAGE TRANSITIONS & BLANK SCREEN FIX
-// ==========================================
-// 'pageshow' handles normal loading AND bfcache (Browser Back Button)
-window.addEventListener('pageshow', (event) => {
-    document.body.classList.add('page-loaded');
-});
-
-document.querySelectorAll('a').forEach(link => {
-    link.addEventListener('click', function(e) {
-        const target = this.href;
-        if (this.hostname === window.location.hostname &&
-            target.indexOf('#') === -1 &&
-            this.target !== '_blank' &&
-            !this.hasAttribute('download')) {
-            e.preventDefault();
-            document.body.classList.remove('page-loaded');
-            setTimeout(() => { window.location.href = target; }, 500);
-        }
-    });
-});
-
-// ==========================================
-// AUTO-CLICK DEFAULT FILTER ON LOAD
-// ==========================================
-window.addEventListener('load', () => {
-    // This finds whichever button has the "active" class and clicks it automatically
-    // so the grid hides the other categories immediately.
-    const activeFilter = document.querySelector('.filter-btn.active');
-    if (activeFilter) {
-        activeFilter.click();
-    }
-});
-// ==========================================
 // CENTRALIZED LIKE SYSTEM
 // ==========================================
+// Relative, root-relative and cache-versioned URLs can identify the same design.
+function designKey(src) {
+    return new URL(src, document.baseURI).pathname;
+}
 const LikeManager = {
     likes: JSON.parse(localStorage.getItem('sepolia_likes')) || [],
     
@@ -974,7 +758,7 @@ const LikeManager = {
             e.stopPropagation(); 
         }
         
-        const index = this.likes.indexOf(imgSrc);
+        const index = this.likes.findIndex(src => designKey(src) === designKey(imgSrc));
         if (index > -1) {
             this.likes.splice(index, 1);
         } else {
@@ -1008,12 +792,13 @@ const LikeManager = {
     },
     
     updateAllHeartUIs() {
+        const saved = new Set(this.likes.map(designKey));
         const buttons = document.querySelectorAll('.like-btn, .lightbox-like-btn');
         buttons.forEach(btn => {
             const src = btn.dataset.src;
             if(!src) return;
             
-            if (this.likes.includes(src)) {
+            if (saved.has(designKey(src))) {
                 btn.classList.add('liked');
                 btn.setAttribute('aria-label', 'Unlike this design');
             } else {
@@ -1061,7 +846,9 @@ const LikeManager = {
                 
                 // THE FIX: lightboxImg.src automatically retrieves the perfectly formatted 
                 // absolute URL from the browser, completely stopping the "double URL" bug!
-                const fullImageUrl = lightboxImg.src;
+                const fullImageUrl = location.protocol === 'file:'
+                    ? new URL(lightboxImg.getAttribute('src'), 'https://www.sepoliadecorators.in/').href
+                    : lightboxImg.src;
                 
                 const text = `Hello Sepolia Decorators, I liked this design and would like to inquire about it. Please share more details and pricing.\n\nDesign reference:\n${fullImageUrl}`;
                 
@@ -1096,7 +883,11 @@ const LikeManager = {
             div.className = 'portfolio-item fade-up is-visible'; 
             div.style.display = 'block'; 
             
-            div.innerHTML = `<img src="${src}" alt="Liked Decoration" loading="lazy" decoding="async">`;
+            const image = new Image();
+            image.alt = 'Liked Decoration';
+            image.loading = 'lazy';
+            image.src = src;
+            div.append(image);
             
             const btn = document.createElement('button');
             btn.className = 'like-btn liked'; 
