@@ -61,6 +61,7 @@ form>.row,.panel>.row,.record{align-items:end}
 .field button{position:absolute;right:6px;top:7px}
 #rail{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;padding:30px 18px 18px;background:#123d35;color:white;overflow-y:auto;z-index:12}
 #rail .brand{margin:0 10px 36px}
+#menuHint{position:fixed;z-index:30;max-width:min(280px,calc(100vw - 24px));padding:12px 16px;background:#102f29;color:white;border:1px solid #ffffff45;border-radius:10px;box-shadow:0 6px 22px #112e2833;font-size:13px;line-height:1.55;pointer-events:none}
 #nav small{color:#abd0c0;margin:24px 12px 10px;font-size:10px}
 #nav button,#logout{width:100%;justify-content:flex-start;gap:13px;color:#e3eee7;background:transparent;border:0;margin-bottom:4px;min-height:44px;text-align:left;font-weight:500;padding:11px 13px}
 #nav span{margin-left:auto;background:#ffffff20;border-radius:7px;font-size:11px;padding:1px 6px}

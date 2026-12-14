@@ -100,7 +100,58 @@ $('#app').addEventListener('error',event=>{
   const img=event.target;
   if(img.matches?.('.thumb img')&&img.nextElementSibling)img.hidden=true;
 },true);
+const menuHelp={
+  overview:'Check storage and recent uploads. Choose a total to see those items in the library.',
+  library:'Search and filter your media. Open a card to edit it or select several items for bulk actions.',
+  upload:'Choose or drop files, edit each photo or video, then select Upload all. You can also add a hosted video link.',
+  categories:'Create, rename or reorder portfolio categories. Move all items out of a category before deleting it.',
+  trash:'Restore removed items as hidden, or delete them permanently. Publish restored items from the library.',
+  team:'Add editors, reset their passwords or remove their access to the dashboard.',
+  settings:'Change your password or download a ZIP backup. Administrators can also restore missing media.',
+  logout:'End your session on this device. Finish any uploads before signing out.'
+};
+const hint=$('#menuHint');
+let hintTimer,hintOwner;
+function hideHint(){
+  clearTimeout(hintTimer);
+  hintOwner?.removeAttribute('aria-describedby');
+  hintOwner=null;
+  hint.hidden=true;
+}
+function scheduleHint(button){
+  hideHint();
+  hintOwner=button;
+  hintTimer=setTimeout(()=>{
+    if(!button.isConnected||!button.getClientRects().length)return hideHint();
+    const rect=button.getBoundingClientRect();
+    hint.textContent=menuHelp[button.dataset.page||button.id];
+    hint.hidden=false;
+    const beside=rect.right+hint.offsetWidth+24<=innerWidth;
+    const top=beside?rect.top+(rect.height-hint.offsetHeight)/2:
+      rect.bottom+hint.offsetHeight+24<=innerHeight?rect.bottom+8:rect.top-hint.offsetHeight-8;
+    hint.style.left=(beside?rect.right+12:12)+'px';
+    hint.style.top=Math.max(12,Math.min(top,innerHeight-hint.offsetHeight-12))+'px';
+    button.setAttribute('aria-describedby',hint.id);
+  },2000);
+}
+const rail=$('#rail');
+rail.addEventListener('pointerover',e=>{
+  const button=e.target.closest('button');
+  if(button&&e.pointerType!=='touch'&&!button.contains(e.relatedTarget))scheduleHint(button);
+});
+rail.addEventListener('pointerout',e=>{
+  if(hintOwner&&!hintOwner.contains(e.relatedTarget))hideHint();
+});
+rail.addEventListener('focusin',e=>{
+  if(e.target.matches('button:focus-visible'))scheduleHint(e.target);
+});
+rail.addEventListener('focusout',e=>{if(e.target===hintOwner)hideHint();});
+rail.addEventListener('click',hideHint);
+window.addEventListener('scroll',()=>{if(!hint.hidden)hideHint();},true);
+window.addEventListener('resize',hideHint);
+window.addEventListener('blur',hideHint);
 function menu(open){
+  hideHint();
   $('#app').classList.toggle('expanded',open);
   $('#menu').setAttribute('aria-expanded',String(open));
 }
