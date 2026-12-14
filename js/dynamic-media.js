@@ -136,7 +136,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (isHome && grid && Array.isArray(media)) {
       const featured = media.filter(item => item.type === 'image' && item.is_featured && item.is_visible !== 0);
       const featuredVideoItems = media.filter(item => item.type === 'video' && item.is_featured && item.is_visible !== 0);
-      if (featured.length) {
+      if (!featured.length) {
+        // Keep the three original home slots filled from published photos only.
+        const remaining = media.filter(m => m.type === 'image' && m.is_visible);
+        for (const card of originalCards) {
+          const img = card.querySelector('img');
+          const path = new URL(img.src).pathname;
+          const item = remaining.find(m => m.external_url === path)
+            || remaining.find(m => categoryKey(m.category) === path.split('/')[2])
+            || remaining[0];
+          if (!item) { card.remove(); continue; }
+          remaining.splice(remaining.indexOf(item), 1);
+          if (item.external_url === path) continue;
+          img.src = item.source === 'static' ? item.external_url : `/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at)}`;
+          img.alt = item.alt_text || item.title || 'Featured decoration';
+          card.querySelector('.portfolio-category').textContent = CATEGORY_LABELS[categoryKey(item.category)] || item.category || item.title;
+        }
+        if (!grid.children.length) grid.closest('section').hidden = true;
+      } else {
         const fragment = document.createDocumentFragment();
         featured.forEach(item => {
           const card = document.createElement('div');
@@ -179,7 +196,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (isDecoration) {
-      if (!Array.isArray(media) || media.length === 0) return;
+      if (!Array.isArray(media)) return;
       const groups = ['front-gate', 'walkway', 'ceiling', 'indoor'];
       document.querySelectorAll('.decor-section').forEach((section, index) => {
         const image = section.querySelector('.decor-img img');
@@ -188,15 +205,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         const candidate = media.find(item => item.type === 'image' && categoryKey(item.category) === groups[index] && item.source === 'static' && item.external_url === originalPath)
           || media.find(item => item.type === 'image' && categoryKey(item.category) === groups[index]);
         if (candidate) {
-          image.src = candidate.source === 'static' ? candidate.external_url : `/api/file/${encodeURIComponent(candidate.id)}`;
+          image.src = candidate.source === 'static' ? candidate.external_url : `/api/file/${encodeURIComponent(candidate.id)}?v=${encodeURIComponent(candidate.updated_at)}`;
           image.dataset.mediaId = candidate.id;
-        }
+        } else image.hidden = true;
       });
       return;
     }
 
-    // Empty, malformed, or unavailable API data leaves every original card in place.
-    if (!grid || !Array.isArray(media) || media.length === 0) return;
+    // A successful empty response must clear all gallery cards.
+    if (!grid || !Array.isArray(media)) return;
     const categoryResponse = await fetch('/api/categories', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout?.(10000) });
     if (!categoryResponse.ok) throw new Error(`Category API returned ${categoryResponse.status}`);
     const categories = await categoryResponse.json();
@@ -206,7 +223,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       .map(button => [categoryKey(button.dataset.filter), button.firstChild.textContent.trim()]));
 
     // Build all dynamic cards off-screen first; any construction error leaves the old grid intact.
-    const dynamicByCategory = new Map();
+
     const renderedItems = [];
     for (const item of media) {
       if (!item || !['image', 'video'].includes(item.type) || !item.id) continue;
@@ -290,35 +307,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const order = Number.isFinite(Number(item.sort_order)) ? Number(item.sort_order) : renderedItems.length;
       const pinned=item.is_pinned===1||item.is_pinned===true;
       renderedItems.push({ item, key, order, card, pinned });
-      if (!dynamicByCategory.has(key)) dynamicByCategory.set(key, []);
-      dynamicByCategory.get(key).push({ node: card, order, pinned });
+
+
     }
 
-    // If nothing could be rendered, retain the complete static HTML gallery.
-    if (renderedItems.length === 0) return;
-
-    // For any category with no visible/renderable API items, keep its original cards.
-    const staticCategories = new Set(originalCards.map(card => categoryKey(card.dataset.category)));
-    const orderEntries = [...renderedItems.map(entry => ({ node: entry.card, order: entry.order, key: entry.key, pinned: entry.pinned }))];
-    originalCards.forEach((card, index) => {
-      const key = categoryKey(card.dataset.category);
-      if (!dynamicByCategory.has(key)) {
-        orderEntries.push({ node: card.cloneNode(true), order: index, key, pinned: false, staticFallback: true });
-      }
-    });
-    orderEntries.sort((a, b) => Number(Boolean(b.pinned))-Number(Boolean(a.pinned)) || a.order - b.order || Number(Boolean(a.staticFallback)) - Number(Boolean(b.staticFallback)));
-
-    // The HTML is the curated catalog. Reorder only its slots, preserving uploaded
-    // photos' positions and the admin's pinned group across database refreshes.
-    const pathOf = card => new URL(card.querySelector('img').src).pathname.toLowerCase();
-    const ranks = new Map(originalCards.map((card, index) => [pathOf(card), index]));
-    for (const entry of orderEntries) entry.rank = ranks.get(pathOf(entry.node));
-    const curated = orderEntries.filter(entry => entry.rank !== undefined)
-      .sort((a,b) => Number(b.pinned) - Number(a.pinned) || a.rank - b.rank);
-    let cursor = 0;
-    orderEntries.forEach((entry, index) => {
-      if (entry.rank !== undefined) orderEntries[index] = curated[cursor++];
-    });
+    // The API already sorts by pin status and the saved dashboard order.
+    const orderEntries = renderedItems.map(({card, key}) => ({node:card, key}));
     orderEntries.forEach(({node}, index) => {
       node.querySelector('img').loading = index < 8 ? 'eager' : 'lazy';
     });
@@ -334,8 +328,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       filters.append(all);
       const categoryByKey = new Map(categories.map(category => [categoryKey(category.name || category.slug), category]));
       const keys = [...new Set([
-        ...categories.map(category => categoryKey(category.name || category.slug)),
-        ...staticCategories,
+        ...categories.map(category => categoryKey(category.name || category.slug)).filter(key => key !== 'video-gallery'),
+
         'video-gallery',
         ...renderedItems.map(entry => entry.key)
       ])];
@@ -367,7 +361,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.setTimeout(revealImages,2000);
 
   } catch (error) {
-    console.info('Using original static gallery fallback.', error);
+    if (isPortfolio && grid) { grid.replaceChildren(); grid.textContent = 'Gallery unavailable. Please reload to try again.'; }
+    console.info('Media service unavailable.', error);
   } finally {
     grid?.classList.remove('dynamic-loading');
     if (isPortfolio) {

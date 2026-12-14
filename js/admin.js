@@ -1,297 +1,400 @@
-// Small dependency-free dashboard. All authority checks remain in the Pages API.
-const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
-let media=[],categories=[],role='editor',touchCard=null,touchTimer=null,touchDrag=false,cropState=null;
-let listMode=false;
-let editingVideo=null,videoSourceUrl=null,ffmpegInstance=null,ffmpegLoading=null;
-const say=t=>{const el=$('#notice');if(el)el.textContent=t;};
-const showStartupError=message=>{const panel=$('#startupError'),text=$('#startupErrorText');if(panel){if(text)text.textContent=message;panel.hidden=false;}};
-const hideStartupError=()=>{const panel=$('#startupError');if(panel)panel.hidden=true;};
-function setDashboardTab(name){$$('[data-dashboard-tab]').forEach(tab=>tab.setAttribute('aria-selected',String(tab.dataset.dashboardTab===name)));$$('[data-dashboard-panel]').forEach(panel=>panel.hidden=panel.dataset.dashboardPanel!==name);}
-$$('[data-dashboard-tab]').forEach(tab=>tab.addEventListener('click',()=>setDashboardTab(tab.dataset.dashboardTab)));
-$$('[data-open-dashboard-tab]').forEach(button=>button.addEventListener('click',()=>setDashboardTab(button.dataset.openDashboardTab)));
-function isVideoGalleryCategory(category){return /video\s+gall(?:e|a)ry/i.test(String(category?.name||''));}
-// If a later top-level dashboard statement fails, preserve an actionable message.
-window.addEventListener('error',event=>showStartupError(`Dashboard script error: ${event.message||'A script could not run.'} Check that /js/admin.js and /css/admin.css load successfully.`));
-window.addEventListener('unhandledrejection',event=>showStartupError(`Dashboard startup failed: ${event.reason?.message||String(event.reason||'Unknown error')}`));
-async function api(url,options={}){const r=await fetch(url,options);let data={};try{data=await r.json();}catch{}if(!r.ok){const error=Error(data.error||`Request failed (${r.status})`);error.status=r.status;throw error;}return data;}
-const post=(url,data,method='POST')=>api(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-function xhrUpload(url,blob,headers,onProgress=()=>{}){return new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('POST',url);for(const [k,v]of Object.entries(headers))x.setRequestHeader(k,v);x.upload.onprogress=e=>{if(e.lengthComputable)onProgress(Math.round(e.loaded/e.total*100));};x.onload=()=>{let d={};try{d=JSON.parse(x.responseText);}catch{}x.status>=200&&x.status<300?resolve(d):reject(Error(d.error||`Upload failed (${x.status})`));};x.onerror=()=>reject(Error('Network error during upload'));x.send(blob);});}
-async function load(){
-  const login=$('#login'),app=$('#app'),message=$('#message');
-  // Keep an authenticated dashboard visible during in-place refreshes. This avoids
-  // the login flash when a control reloads the media data after saving.
-  const dashboardWasOpen=!app.hidden;
-  if(!dashboardWasOpen){login.hidden=false;message.textContent='Checking your sign-in…';}
-  let session;
-  try{session=await api('/api/admin/session');}
-  catch(error){
-    if(error.status===401){message.textContent='Please sign in to open the dashboard.';hideStartupError();return;}
-    message.textContent='The sign-in service could not be checked.';
-    showStartupError(`Could not check your sign-in (${error.message}). Confirm the Pages Functions and D1 binding are deployed, then reload. You can still try signing in below.`);
-    return;
+import {createStudio} from './studio.js?v=studio1';
+
+const paths = {
+  overview:'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
+  library:'M3 4h18v16H3z M3 17l5-6 4 4 3-3 6 6 M15 8h.1',
+  upload:'M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6',
+  categories:'M2 6V4h7l3 3h10v13H2z M2 10h20',
+  team:'M16 21v-2a6 6 0 0 0-6-6H8a6 6 0 0 0-6 6v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4q6 3 0 7m1 3q4 1 4 6',
+  settings:'M3 6h4m4 0h10M3 18h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
+  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  list:'M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
+  right:'M4 12h16m-6-6 6 6-6 6',menu:'M3 6h18M3 12h18M3 18h18',
+  download:'M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5',
+  exit:'M10 3H3v18h7m-2-9h13m-5-5 5 5-5 5',external:'M8 16 20 4m-9 0h9v9M6 5H3v16h16v-3',
+  help:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3h.01',
+  eye:'M2 12Q12-4 22 12 12 28 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  cloud:'M6 18a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4 4 0 0 1 0 8z',
+  video:'M2 5h13v14H2z M15 10l7-4v12l-7-4z',plus:'M12 4v16M4 12h16',close:'M6 6l12 12M6 18 18 6',
+  edit:'M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4',star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+  pin:'M14 3l7 7-4 1-4 6-6-6 6-4zM10 14l-7 7',drag:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
+  left:'M20 12H4m6-6-6 6 6 6',up:'M12 20V4m-6 6 6-6 6 6',down:'M12 4v16m-6-6 6 6 6-6'
+};
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const icon=n=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n]}"/></svg>`;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const size=n=>n>=1048576?`${(n/1048576).toFixed(1)} MB`:`${Math.ceil(n/1024)} KB`;
+const src=m=>m.source==='static'?m.external_url:`/api/file/${encodeURIComponent(m.id)}?v=${encodeURIComponent(m.updated_at)}`;
+const gallery=c=>/^video\s+gall[ea]ry$/i.test(c.name.trim());
+const checked=v=>v?' checked':'';
+const opt=(value,label,selected)=>`<option value="${esc(value)}"${selected===value?' selected':''}>${esc(label)}</option>`;
+const pages={overview:'Overview',library:'Media library',upload:'Upload studio',categories:'Categories',trash:'Trash',team:'Team access',settings:'Settings'};
+let user,media=[],categories=[],summary,team=[],page='overview',pageNo=0,selected=new Set(),shown=[],matches=[],listMode=false;
+const perPage=24;
+const live=()=>media.filter(x=>!x.removed_at);
+const byId=id=>media.find(x=>x.id===id);
+const photoOptions=value=>categories.filter(c=>!gallery(c)).map(c=>opt(c.id,c.name,value)).join('');
+let toastTimer;
+function say(message){
+  const el=$('#notice');
+  el.textContent=message;
+  el.hidden=!message;
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.hidden=true,5500);
+}
+function report(err){
+  const box=$('dialog[open] .error');
+  if(!err.message)err=Error(String(err));
+  if(box){box.textContent=err.message;box.scrollIntoView({block:'nearest'});}
+  else say(err.message);
+}
+async function run(fn,button){
+  if(button?.disabled)return;
+  if(button)button.disabled=true;
+  try{await fn();}catch(error){report(error);}
+  finally{if(button)button.disabled=false;}
+}
+function signedOut(message){
+  user=null;studio.clear();
+  for(const panel of ['cards','overview','categories','team','nav'])$('#'+panel).replaceChildren();
+  $('#passwordForm').reset();$('#linkForm').reset();
+  media=[];categories=[];team=[];selected.clear();
+  $('dialog[open]')?.close();
+  $('#app').hidden=true;$('#login').hidden=false;$('#message').textContent=message;
+}
+async function api(url,options={}){
+  const res=await fetch(url,{cache:'no-store',...options});
+  if(res.status===401&&user){signedOut('Your session ended. Sign in again.');}
+  if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Media service unavailable. Use the Cloudflare Pages site and retry.');
+  const body=await res.json();
+  if(!res.ok)throw Error(body.error||'Unable to save. Please retry.');
+  return body;
+}
+const post=(path,data,method='POST')=>api('/api/admin/'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+const patch=(id,changes)=>post('media/'+id,changes,'PATCH');
+async function refresh(){
+  if(!user)return;
+  const parts=await Promise.all(['admin/media','categories','admin/summary',...(user.role==='admin'?['admin/users']:[])].map(path=>api('/api/'+path)));
+  if(!user)return;
+  [media,categories,summary,team=[]]=parts;
+  $('#loadError').hidden=true;
+  $('#storage').textContent=`${size(summary.bytes)} of 500 MB`;
+  $('#storageBar').value=summary.bytes/summary.limit*100;
+  $('#profile').textContent=user.email[0].toUpperCase();
+  $('#profile').title=user.email;
+  $('#account').textContent=user.email+' · '+user.role;
+  $('#restoreControls').hidden=user.role!=='admin';
+  $('#nav').innerHTML=Object.entries(pages).filter(([id])=>user.role==='admin'||!['team','categories'].includes(id)).map(([id,name])=>
+    `${id==='overview'?'<small>WORKSPACE</small>':id==='trash'?'<small>MANAGEMENT</small>':''}<button data-page="${id}">${icon(id)}${name}${id==='library'?`<span>${live().length}</span>`:''}</button>`).join('');
+  for(const id of ['uploadCategory','categoryFilter']){
+    const el=$('#'+id),value=el.value;
+    el.innerHTML=id==='categoryFilter'?opt('','All categories',value)+categories.map(c=>opt(c.id,c.name,value)).join(''):photoOptions(value);
   }
-  role=session.user.role;login.hidden=true;app.hidden=false;message.textContent='';
-  setDashboardTab(document.querySelector('[data-dashboard-tab][aria-selected="true"]')?.dataset.dashboardTab||'overview');
-  const teamPanel=$('#teamPanel');if(teamPanel)teamPanel.hidden=role!=='admin';
-  const adminCat=$('#adminCategories');if(adminCat)adminCat.hidden=role!=='admin';
-  try{
-    const summary=await api('/api/admin/summary');
-    const countEl=$('#count');if(countEl)countEl.textContent=summary.count;
-    const storageEl=$('#storage');if(storageEl)storageEl.textContent=`${(summary.bytes/1048576).toFixed(1)} MB / 500 MB`;
-    const storageBar=$('#storageBar');if(storageBar)storageBar.value=Math.min(100,summary.bytes/summary.limit*100);
-    const recentEl=$('#recent');if(recentEl){recentEl.replaceChildren();for(const entry of summary.recent||[]){const li=document.createElement('li');li.textContent=`${entry.title||'Untitled'} · ${entry.type} · ${entry.created_at}`;recentEl.append(li);}}
-    [media,categories]=await Promise.all([api('/api/admin/media'),api('/api/categories')]);
-    fillCategories();
-    // Keep the old spelling usable while normalizing the dashboard category name.
-    const videoGallery=categories.find(c=>c.name?.trim().toLowerCase()==='video gallery')||categories.find(isVideoGalleryCategory);
-    if(videoGallery&&videoGallery.name!=='Video Gallery'){
-      try{await post(`/api/admin/categories/${videoGallery.id}`,{name:'Video Gallery'},'PATCH');categories=await api('/api/categories');}
-      catch(e){say(`Could not rename the video category: ${e.message}`);}
-    }else if(!videoGallery){
-      try{await post('/api/admin/categories',{name:'Video Gallery'});categories=await api('/api/categories');}
-      catch(e){say(`Could not create the Video Gallery category: ${e.message}`);}
+  draw();
+}
+const studio=createStudio({$,esc,icon,src,size,run,say,refresh,api,patch,photoOptions,go,checked,signedOut});
+// Keep the playable video control when a hosted provider has no preview image.
+$('#app').addEventListener('error',event=>{
+  const img=event.target;
+  if(img.matches?.('.thumb img')&&img.nextElementSibling)img.hidden=true;
+},true);
+function menu(open){
+  $('#app').classList.toggle('expanded',open);
+  $('#menu').setAttribute('aria-expanded',String(open));
+}
+function go(name,filter={}){
+  if(!pages[name]||!document.querySelector(`#nav [data-page="${name}"]`))name='overview';
+  if(page!==name||Object.keys(filter).length){
+    selected.clear();pageNo=0;
+    for(const id of ['typeFilter','categoryFilter','search','visibilityFilter','sort'])$('#'+id).value=filter[id]||(id==='sort'?'manual':'');
+  }
+  page=name;
+  history.replaceState(null,'','#'+page);
+  menu(false);draw();window.scrollTo(0,0);
+}
+const add=`<button data-page="upload" class="primary">${icon('plus')} Add media</button>`;
+function draw(){
+  $('#breadcrumb').textContent=pages[page];
+  document.title=pages[page]+' · Sepolia Studio';
+  $$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.page===page?'page':'false'));
+  $$('main>section').forEach(s=>s.hidden=s.id!==(['trash','library'].includes(page)?'library':page));
+  $('#pageHead').innerHTML=`<h1>${pages[page]}</h1>${['library','categories'].includes(page)?add:page==='overview'?`<span>${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</span>`:''}`;
+  if(page==='overview')overview();
+  if(page==='library'||page==='trash')library();
+  if(page==='categories')categoryPage();
+  if(page==='team')teamPage();
+}
+function preview(m){
+  const url=m.type==='image'?src(m):m.poster_url;
+  return `<span class="thumb">${url?`<img loading="lazy" decoding="async" src="${esc(url)}" alt="${esc(m.alt_text||m.title)}">`:''}${m.type==='video'?icon('video'):''}</span>`;
+}
+function overview(){
+  const items=live(), photos=items.filter(m=>m.type==='image'), featured=items.filter(m=>m.is_featured);
+  const stats=[['library','Photos',photos.length,'image'],['video','Videos',items.length-photos.length,'video'],['star','Featured',featured.length,'featured'],['eye','Hidden',items.filter(m=>!m.is_visible).length,'hidden']];
+  const recent=items.slice().sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,4);
+  $('#overview').innerHTML=`<div class="hero"><small>SEPOLIA DECORATORS</small><h2>Portfolio studio</h2>
+    <p>Prepare photos and videos, then choose what goes live.</p>${add}<button class="glass" data-page="library">Open library ${icon('right')}</button></div>
+    <div class="stats">${stats.map(([glyph,name,count,key])=>`<button data-filter="${key}"><i>${icon(glyph)}</i><span>${name}<strong>${count}</strong></span>${icon('right')}</button>`).join('')}</div>
+    <div class="spread sectionHead"><h2>Recently added</h2><button class="plain" data-filter="new">View all ${icon('right')}</button></div>
+    <div class="recent">${recent.map(m=>`<button class="recentCard" data-open="${m.id}">${preview(m)}<strong>${esc(m.title||'Untitled')}</strong><span>${esc(m.category||'Uncategorized')} · ${m.is_visible?'Published':'Hidden'}</span></button>`).join('')||'<p>Use Add media to start your portfolio.</p>'}</div>
+    <div class="spread sectionHead"><h2>Collections</h2></div><div class="collections">${categories.map(c=>`<button data-category="${c.id}">${icon('categories')} ${esc(c.name)} <b>${items.filter(m=>m.category_id===c.id).length}</b></button>`).join('')}</div>`;
+}
+
+function library(){
+  const trash=page==='trash', q=$('#search').value.toLowerCase().trim(),type=$('#typeFilter').value,status=$('#visibilityFilter').value,cat=$('#categoryFilter').value,sort=$('#sort').value;
+  $('#visibilityFilter').hidden=trash;
+  matches=media.filter(m=>!!m.removed_at===trash&&(!cat||cat===m.category_id)&&(!type||type===m.type)&&
+    (!q||[m.title,m.caption,m.alt_text,m.category].join(' ').toLowerCase().includes(q))&&
+    (trash||!status||{hidden:!m.is_visible,visible:m.is_visible,featured:m.is_featured,pinned:m.is_pinned,missing:m.type==='image'&&!m.alt_text.trim()}[status]));
+  if(sort==='title')matches.sort((a,b)=>a.title.localeCompare(b.title));
+  if(sort==='new')matches.sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  if(sort==='size')matches.sort((a,b)=>b.size_bytes-a.size_bytes);
+  const total=Math.ceil(matches.length/perPage);
+  pageNo=Math.max(0,Math.min(pageNo,total-1));
+  shown=matches.slice(pageNo*perPage,(pageNo+1)*perPage);
+  $('#cards').className=listMode?'list':'grid';
+  $('#listView').setAttribute('aria-pressed',listMode);
+  $('#gridView').setAttribute('aria-pressed',!listMode);
+  $('#resultCount').textContent=matches.length+' items';
+  selected=new Set([...selected].filter(id=>matches.some(m=>m.id===id)));
+  $('#cards').innerHTML=shown.map(m=>{
+    const reorder=sort==='manual'&&!trash;
+    return `<article data-id="${m.id}">
+      <button class="preview" data-open="${m.id}" aria-label="Open ${esc(m.title)}">${preview(m)}</button>
+      <label class="select"><input type="checkbox" value="${m.id}" aria-label="Select ${esc(m.title)}"${checked(selected.has(m.id))}></label>
+      <div class="copy"><strong title="${esc(m.title)}">${esc(m.title||'Untitled')}</strong>
+      <span>${esc(m.category||'Uncategorized')} · ${m.size_bytes?size(m.size_bytes):m.source==='static'?'Original':esc(m.source)}</span></div>
+      <div class="cardActions">${trash?`<button data-act="restore">Restore</button><button class="danger" data-act="delete">Delete</button>`:
+        `<button class="status ${m.is_visible?'published':''}" data-act="is_visible" title="Change visibility">${m.is_visible?'Published':'Hidden'}</button>
+        ${['is_featured',...(m.type==='image'?['is_pinned']:[])].map(key=>`<button class="icon" data-act="${key}" aria-label="${key==='is_pinned'?'Pin':'Feature'}" aria-pressed="${!!m[key]}">${icon(key==='is_pinned'?'pin':'star')}</button>`).join('')}
+        <button class="icon" data-open="${m.id}" aria-label="Edit details">${icon('edit')}</button>
+        ${reorder?`<button class="icon grip" draggable="true" data-act="move" aria-label="Move in portfolio">${icon('drag')}</button>`:''}`}</div></article>`;
+  }).join('')||`<div class="empty"><h2>${trash?'No items in Trash':'No matching media'}</h2><p>Try resetting filters or adding media.</p></div>`;
+  for(const b of document.querySelectorAll('#cards button[aria-label]'))b.title=b.getAttribute('aria-label');
+  $('#pager').innerHTML=total>1?`<button data-step="-1" ${!pageNo?'disabled':''}>${icon('left')} Previous</button> Page ${pageNo+1} of ${total} <button data-step="1" ${pageNo+1===total?'disabled':''}>Next ${icon('right')}</button>`:'';
+  selection();
+}
+function selection(){
+  const count=shown.filter(m=>selected.has(m.id)).length,all=$('#selectAll');
+  all.checked=!!count&&count===shown.length;all.indeterminate=!!count&&!all.checked;all.disabled=!shown.length;
+  const box=$('#bulkBar');
+  box.hidden=!selected.size;
+  const actions=page==='trash'?['restore','delete']:['show','hide','feature','unfeature','pin','unpin','category','trash'];
+  box.innerHTML=`<b>${selected.size} selected</b>${matches.length>selected.size&&matches.length<=500?`<button data-bulk="all">Select all ${matches.length}</button>`:''}
+    <select id="action" aria-label="Bulk action">${actions.map(a=>opt(a,({category:'Move photos',trash:'Move to Trash',delete:'Delete forever',pin:'Pin photos',unpin:'Unpin photos'})[a]||a[0].toUpperCase()+a.slice(1))).join('')}</select>
+    <select id="destination" aria-label="Destination" hidden>${photoOptions()}</select><button data-bulk="apply">Apply</button><button data-bulk="clear" aria-label="Clear selection">${icon('close')}</button>`;
+  $('#action').onchange=e=>$('#destination').hidden=e.target.value!=='category';
+}
+async function bulk(action,ids,category_id){
+  if(['pin','unpin','category'].includes(action))ids=ids.filter(id=>byId(id)?.type==='image');
+  if(!ids.length)throw Error('Select at least one eligible item.');
+  if(action==='delete'&&!confirm(`Permanently delete ${ids.length} item(s)? Uploaded files cannot be recovered without a backup.`))return;
+  if(action==='trash'&&!confirm(`Move ${ids.length} item(s) to Trash and remove them from your site?`))return;
+  await post('bulk',{ids,action,category_id});
+  selected.clear();$('#modal').close();await refresh();
+  say(action==='restore'?'Restored as hidden. Publish when ready.':`Updated ${ids.length} item(s).`);
+}
+function modal(title,body){
+  const el=$('#modal');
+  el.innerHTML=`<div class="spread"><h2 id="modalTitle">${esc(title)}</h2><button aria-label="Close" class="icon" id="dismiss">${icon('close')}</button></div>${body}<p class="error" role="alert"></p>`;
+  $('#dismiss').onclick=()=>el.close();
+  el.onclose=()=>{if(!el.open)el.replaceChildren();};
+  el.showModal();
+}
+function details(m){
+  const external=['youtube','vimeo'].includes(m.source),image=m.type==='image',trash=!!m.removed_at;
+  modal(trash?'In Trash':image?'Photo details':'Video details',`
+    ${external?`<a class="block" href="${esc(m.external_url)}" target="_blank" rel="noopener">Open on ${m.source} ${icon('external')}</a>`:
+      `<${image?'img':'video controls playsinline'} class="detailImage" src="${esc(src(m))}" ${image?`alt="${esc(m.alt_text)}">`:'></video>'}`}
+    <p>${esc(m.category)} · ${m.width?m.width+' × '+m.height+' · ':''}${m.size_bytes?size(m.size_bytes):esc(m.source)} · ${esc(m.created_at.slice(0,10))}</p>
+    ${trash?'<button id="recover">Restore as hidden</button>':`
+    <div class="row">${external?'':`<button id="editFile">${icon('edit')} Edit ${image?'photo':'video'}</button><a download href="${esc(src(m))}">Download</a>`}
+    <button id="swap">Replace file</button><input hidden id="replacement" type="file" accept="${m.type}/*"></div>
+    <form id="details">
+      <label>Title<input name="title" value="${esc(m.title)}" maxlength="200"></label>
+      <label>Caption<textarea maxlength="1000" name="caption">${esc(m.caption)}</textarea></label>
+      <label>Alt text<input name="alt_text" value="${esc(m.alt_text)}" maxlength="500"></label>
+      ${image?`<label>Category<select name="category_id">${photoOptions(m.category_id)}</select></label>`:''}
+      <div class="row">${[['is_visible','Published'],['is_featured','Feature on home'],...(image?[['is_pinned','Pin photo']]:[])].map(([key,label])=>`<label class="check"><input type="checkbox" name="${key}"${checked(m[key])}>${label}</label>`).join('')}</div>
+      <div class="spread"><button type="button" class="danger" id="remove">Move to Trash</button><button class="primary">Save details</button></div>
+    </form>`}`);
+  if(trash){$('#recover').onclick=()=>run(()=>bulk('restore',[m.id]));return;}
+  $('#remove').onclick=()=>run(()=>bulk('trash',[m.id]));
+  $('#swap').onclick=()=>$('#replacement').click();
+  $('#replacement').onchange=e=>{if(e.target.files.length)run(()=>studio.edit(m,e.target.files[0]));};
+  if(!external)$('#editFile').onclick=e=>run(()=>studio.edit(m),e.currentTarget);
+  $('#details').onsubmit=e=>{
+    e.preventDefault();
+    const changes={};
+    for(const el of e.target.elements){
+      if(!el.name)continue;
+      const flag=el.type==='checkbox',value=flag?el.checked:el.value;
+      if(value!==(flag?!!m[el.name]:m[el.name]))changes[el.name]=value;
     }
-    fillCategories();
-    renderOverviewPhotos(media);
-    render();
-    if(role==='admin')await loadTeam();
-    hideStartupError();
-  }catch(error){showStartupError(`You are signed in, but dashboard data could not load (${error.message}). Check the DB binding and database schema, then reload.`);say(error.message);}
+    run(async()=>{await patch(m.id,changes);$('#modal').close();await refresh();say('Details saved.');},e.submitter);
+  };
 }
-function fillCategories(){
-  const ids=['uploadCategory','categoryFilter','bulkCategory'];
-  ids.forEach(id=>{
-    const el=$(`#${id}`);
-    if(!el)return;
-    const options=id==='categoryFilter'?[{value:'all',label:'All categories'},...categories.map(c=>({value:c.id,label:c.name}))]:categories.map(c=>({value:c.id,label:c.name}));
-    setSelectOptions(el,options);
-  });
-  $$('.categorySelect').forEach(s=>setSelectOptions(s,categories.map(c=>({value:c.id,label:c.name}))));
-  const gallery=categories.find(c=>c.name?.trim().toLowerCase()==='video gallery')||categories.find(isVideoGalleryCategory);
-  ['videoCategory','linkCategory'].forEach(id=>{const el=$(`#${id}`);if(el)setSelectOptions(el,[{value:gallery?.id||'',label:gallery?'Video Gallery':'Video Gallery category unavailable'}]);});
+async function move(m,target){
+  const group=live().filter(x=>x.is_pinned===m.is_pinned);
+  const from=group.indexOf(m);
+  if(target<0||target>=group.length||from===target)return;
+  group.splice(target,0,group.splice(from,1)[0]);
+  const order=live().map(x=>x.is_pinned===m.is_pinned?group.shift().id:x.id);
+  await post('reorder',{ids:order});$('#modal').close();await refresh();say('Portfolio order saved.');
 }
-function setSelectOptions(select,items){if(!select)return;select.replaceChildren(...items.map(item=>{const option=document.createElement('option');option.value=item.value||'';option.textContent=item.label||'';option.selected=!!item.selected;return option;}));}
-function videoGalleryId(){return categories.find(c=>c.name?.trim().toLowerCase()==='video gallery')?.id||categories.find(isVideoGalleryCategory)?.id||null;}
-function selectedIds(){return [...$$('.select-item:checked')].map(x=>x.value);}
-function filtered(){const q=$('#search').value.toLowerCase(),type=$('#typeFilter').value,cat=$('#categoryFilter').value,vis=$('#visibilityFilter').value;return media.filter(m=>(!q||`${m.title} ${m.caption} ${m.alt_text}`.toLowerCase().includes(q))&&(type==='all'||m.type===type)&&(cat==='all'||m.category_id===cat)&&(vis==='all'||(vis==='visible')===!!m.is_visible));}
-function render(){const box=$('#library');if(!box)return;box.replaceChildren();box.classList.toggle('list-view',listMode);const items=filtered();for(const item of items)box.append(makeCard(item));const empty=$('#emptyLibrary');if(empty)empty.hidden=items.length>0;}
-function renderOverviewPhotos(items){
-  const grid=$('#overviewPhotos'),empty=$('#overviewPhotosEmpty');if(!grid)return;
-  const photos=items.filter(item=>item.type==='image').slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))).slice(0,6);
-  grid.replaceChildren();if(empty)empty.hidden=photos.length>0;
-  photos.forEach(item=>{
-    const card=document.createElement('article');card.className='overview-photo-card';
-    const image=document.createElement('img');image.loading='lazy';image.decoding='async';image.alt=item.alt_text||item.title||'Portfolio photo';image.src=item.source==='static'?item.external_url:`/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at||'1')}`;
-    const caption=document.createElement('div');caption.className='overview-photo-caption';
-    const title=document.createElement('strong');title.textContent=item.title||'Untitled photo';
-    const visibility=document.createElement('small');visibility.textContent=item.is_visible?'Visible on portfolio':'Hidden from portfolio';
-    caption.append(title,visibility);card.append(image,caption);grid.append(card);
-  });
+function cardAction(act,m){
+  if(act==='move'){
+    const group=live().filter(x=>x.is_pinned===m.is_pinned);
+    modal('Move in portfolio',`<form id="position"><label>Position among ${m.is_pinned?'pinned':'unpinned'} items (1–${group.length})<input type="number" min="1" max="${group.length}" required value="${group.indexOf(m)+1}"></label><button class="primary">Move</button></form>`);
+    $('#position').onsubmit=e=>{e.preventDefault();run(()=>move(m,Number($('#position input').value)-1));};
+  }else if(['restore','delete'].includes(act))return bulk(act,[m.id]);
+  else return patch(m.id,{[act]:!m[act]}).then(refresh).then(()=>say('Updated.'));
 }
-function makeCard(item){
-  const card=document.createElement('article');card.className='media-card';card.draggable=true;card.dataset.id=item.id;
-  const check=document.createElement('input');check.type='checkbox';check.className='select-item';check.value=item.id;check.setAttribute('aria-label','Select '+(item.title||'media item'));
-  const dragHandle=button('↕ Reorder',()=>{});dragHandle.className='drag-handle';dragHandle.setAttribute('aria-label','Hold and drag to reorder');
-  const preview=document.createElement(item.type==='video'?'video':'img');preview.className='media-preview';
-  if(item.type==='video'){
-    if(item.source==='youtube'||item.source==='vimeo'){
-      const link=document.createElement('a');link.href=item.external_url;link.target='_blank';link.rel='noopener';link.textContent=`Open ${item.source} video`;
-      card.append(check,link);
-    }else{preview.controls=true;preview.playsInline=true;preview.preload='metadata';preview.src=`/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at||'1')}`;preview.poster=item.poster_url||'';card.append(preview,check);}
-  }else{preview.src=item.source==='static'?item.external_url:`/api/file/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.updated_at||'1')}`;preview.alt=item.alt_text||'';card.append(preview,check);}
-  card.append(dragHandle);
-  const title=input(item.title,'Title');title.className='media-title';
-  const caption=input(item.caption,'Caption','textarea'),alt=input(item.alt_text,'Alt text');
-  const details=document.createElement('details');details.className='media-details';const summary=document.createElement('summary');summary.textContent='Edit details';details.append(summary,title,caption,alt);
-  let category=null;
-  if(item.type==='image'){
-    category=document.createElement('select');category.setAttribute('aria-label','Photo category');
-    setSelectOptions(category,categories.filter(c=>!isVideoGalleryCategory(c)).map(c=>({value:c.id,label:c.name,selected:item.category_id===c.id})));details.append(category);
+// On touch screens a short tap opens numbered placement, a drag reorders.
+let touch;
+$('#cards').addEventListener('pointerdown',e=>{
+  const grip=e.target.closest('.grip');
+  if(!grip||e.pointerType!=='touch')return;
+  grip.setPointerCapture(e.pointerId);
+  touch={grip,m:byId(grip.closest('article').dataset.id),x:e.clientX,y:e.clientY};
+});
+$('#cards').addEventListener('pointermove',e=>{
+  if(!touch||Math.hypot(touch.x-e.clientX,touch.y-e.clientY)<12)return;
+  touch.moved=true;
+  touch.over?.classList.remove('over');
+  touch.over=document.elementFromPoint(e.clientX,e.clientY)?.closest('#cards article');
+  touch.over?.classList.add('over');
+});
+$('#cards').addEventListener('pointercancel',()=>{touch?.over?.classList.remove('over');touch=null;});
+$('#cards').addEventListener('pointerup',()=>{
+  const drag=touch;touch=null;
+  if(!drag?.moved)return;
+  drag.over?.classList.remove('over');
+  drag.grip.addEventListener('click',e=>e.stopPropagation(),{once:true});
+  const to=byId(drag.over?.dataset.id);
+  if(!to||to===drag.m)return library();
+  if(to.is_pinned!==drag.m.is_pinned){library();return say('Move within the same pin group.');}
+  run(()=>move(drag.m,live().filter(x=>x.is_pinned===drag.m.is_pinned).indexOf(to)));
+});
+let dragged;
+$('#cards').ondragstart=e=>{if(!e.target.closest('.grip'))return e.preventDefault();dragged=byId(e.target.closest('article').dataset.id);e.dataTransfer.setData('text/plain',dragged.id);};
+$('#cards').ondragover=e=>{if(dragged)e.preventDefault();};
+$('#cards').ondragend=()=>dragged=null;
+$('#cards').ondrop=e=>{
+  e.preventDefault();
+  const to=byId(e.target.closest('article')?.dataset.id),m=dragged;
+  if(!m||!to)return;
+  if(to.is_pinned!==m.is_pinned)return say('Move within the same pin group.');
+  run(()=>move(m,live().filter(x=>x.is_pinned===m.is_pinned).indexOf(to)));
+};
+$('#cards').onchange=e=>{const el=e.target;if(el.type==='checkbox'){el.checked?selected.add(el.value):selected.delete(el.value);selection();}};
+$('#selectAll').onchange=e=>{for(const m of shown)e.target.checked?selected.add(m.id):selected.delete(m.id);library();};
+for(const id of ['search','categoryFilter','visibilityFilter','sort','typeFilter'])$('#'+id).oninput=()=>{pageNo=0;selected.clear();library();};
+$('#clearFilters').onclick=()=>go(page,{search:''});
+for(const id of ['gridView','listView'])$('#'+id).onclick=()=>{listMode=id==='listView';library();};
+
+function categoryPage(){
+  $('#categories').innerHTML=`<form class="panel row" id="categoryForm"><label>New category<input name="name" required maxlength="80" placeholder="e.g. Floral stages"></label><button class="primary">Add category</button></form>
+  <div class="panel">${categories.map((c,i)=>`<div class="record row" data-category-id="${c.id}">
+    <label>${media.filter(m=>m.category_id===c.id).length} items<input value="${esc(c.name)}" maxlength="80" aria-label="Category name" ${gallery(c)?'disabled':''}></label>
+    <button data-cat="rename" ${gallery(c)?'disabled':''}>Rename</button>
+    <button class="icon" data-cat="up" aria-label="Move up" ${i?'':'disabled'}>${icon('up')}</button>
+    <button class="icon" data-cat="down" aria-label="Move down" ${i===categories.length-1?'disabled':''}>${icon('down')}</button>
+    <button class="danger" data-cat="delete" ${gallery(c)?'disabled':''}>Delete</button></div>`).join('')}
+    <p>Move all items out before deleting a category. Video Gallery is reserved for videos.</p></div>`;
+  $('#categoryForm').onsubmit=e=>submit(e,'categories','Category added.');
+}
+function submit(e,route,msg){
+  e.preventDefault();const data=Object.fromEntries(new FormData(e.target));
+  run(async()=>{await post(route,data);await refresh();say(msg);},e.submitter);
+}
+async function categoryAction(b){
+  const row=b.closest('.record'),id=row.dataset.categoryId,action=b.dataset.cat,path='categories/'+id;
+  if(action==='delete'){
+    if(!confirm('Delete this empty category?'))return;
+    await post(path,{},'DELETE');
+  }else if(action==='rename')await post(path,{name:row.querySelector('input').value},'PATCH');
+  else{
+    const ids=categories.map(c=>c.id),a=ids.indexOf(id),z=a+(action==='up'?-1:1);
+    [ids[a],ids[z]]=[ids[z],ids[a]];await post('categories/reorder',{ids});
   }
-  const vis=toggle('Visible on portfolio',item.is_visible),featured=toggle(item.type==='video'?'Feature video on homepage':'Feature photo on homepage',item.is_featured);
-  const flags=document.createElement('div');flags.className='media-flags';flags.append(vis.label,featured.label);
-  if(item.type==='image'){
-    const pinned=toggle('Pin to top of category and All',item.is_pinned);flags.append(pinned.label);
-    pinned.checked.onchange=async()=>{try{await post(`/api/admin/media/${item.id}`,{is_pinned:pinned.checked},'PATCH');say(pinned.checked?'Photo pinned to the top.':'Photo unpinned.');await load();}catch(e){pinned.checked=!pinned.checked;say(e.message);}};
-  }
-  featured.checked.onchange=async()=>{try{await post(`/api/admin/media/${item.id}`,{is_featured:featured.checked},'PATCH');say(featured.checked?'Featured on the home page.':'Removed from home page features.');await load();}catch(e){featured.checked=!featured.checked;say(e.message);}};
-  const save=button('Save details',async()=>{const change={title:title.value,caption:caption.value,alt_text:alt.value,is_visible:vis.checked};if(category)change.category_id=category.value;await post(`/api/admin/media/${item.id}`,change,'PATCH');say('Saved changes.');await load();});
-  const actions=document.createElement('div');actions.className='media-actions';actions.append(save);
-  if(item.type==='image')actions.append(button('Edit photo',()=>openCrop(item)));
-  else if(item.source==='upload')actions.append(button('Edit video',()=>openVideoEditor(item)));
-  const replace=document.createElement('label');replace.className='file-button btn btn-quiet';replace.textContent='Replace file';const file=document.createElement('input');file.type='file';file.accept=item.type==='video'?'video/*,.avi,.mov,.mkv,.m4v,.mpg,.mpeg,.3gp,.flv,.ts,.mts,.m2ts,.wmv,.asf,.ogv':'image/*';file.hidden=true;replace.append(file);file.onchange=async()=>{if(file.files[0]){if(item.type==='video')openVideoEditor(item,file.files[0]);else await replaceMedia(item,file.files[0]);}};actions.append(replace);
-  const remove=button('Remove',async()=>{if(confirm('Remove this item from the gallery?')){await api(`/api/admin/media/${item.id}`,{method:'DELETE'});await load();}});remove.className='btn btn-danger';actions.append(remove);
-  const badges=document.createElement('div');badges.className='item-badges';const categoryName=categories.find(c=>c.id===item.category_id)?.name||'Uncategorized';const catBadge=document.createElement('span');catBadge.className='item-badge';catBadge.textContent=categoryName;badges.append(catBadge);
-  if(item.is_pinned){const badge=document.createElement('span');badge.className='item-badge';badge.textContent='Pinned';badges.append(badge);}
-  if(item.is_featured){const badge=document.createElement('span');badge.className='item-badge';badge.textContent=item.type==='video'?'Home video':'Home feature';badges.append(badge);}
-  card.append(badges,flags,details,actions);
-  if(item.source==='static'){const note=document.createElement('small');note.textContent='Original photo file stays in the website folder.';card.append(note);}
-  bindDrag(card);return card;
+  await refresh();say('Categories updated.');
 }
-function input(value,placeholder,tag='input'){const el=document.createElement(tag);el.value=value||'';el.placeholder=placeholder;return el;}
-function toggle(labelText,checked){const label=document.createElement('label'),el=document.createElement('input');el.type='checkbox';el.checked=!!checked;label.append(el,document.createTextNode(labelText));return {label,checked:el};}
-function button(text,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-dark';b.textContent=text;b.onclick=()=>Promise.resolve(fn()).catch(e=>say(e.message));return b;}
-function bindDrag(card){card.addEventListener('dragstart',e=>{card.classList.add('dragging');e.dataTransfer.setData('text/plain',card.dataset.id);});card.addEventListener('dragend',()=>{card.classList.remove('dragging');saveOrder();});card.addEventListener('dragover',e=>{e.preventDefault();const moving=$('#library .dragging');if(moving&&moving!==card){const r=card.getBoundingClientRect();$('#library').insertBefore(moving,e.clientY<r.top+r.height/2?card:card.nextSibling);}});const handle=card.querySelector('.drag-handle');handle?.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;e.preventDefault();handle.setPointerCapture(e.pointerId);touchCard=card;touchTimer=setTimeout(()=>{touchDrag=true;card.classList.add('dragging');},180);});handle?.addEventListener('pointermove',e=>{if(!touchDrag||!touchCard)return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.media-card');if(target&&target!==touchCard){const r=target.getBoundingClientRect();$('#library').insertBefore(touchCard,e.clientY<r.top+r.height/2?target:target.nextSibling);}});handle?.addEventListener('pointerup',()=>{clearTimeout(touchTimer);if(touchDrag){touchCard?.classList.remove('dragging');saveOrder();}touchCard=null;touchDrag=false;});}
-async function saveOrder(){const shown=[...$('#library').querySelectorAll('.media-card')].map(x=>x.dataset.id);if(!shown.length)return;const all=media.slice().sort((a,b)=>a.sort_order-b.sort_order).map(x=>x.id),positions=all.map((x,i)=>shown.includes(x)?i:-1).filter(i=>i>=0);positions.forEach((position,i)=>all[position]=shown[i]);try{await post('/api/admin/reorder',{ids:all});media.forEach(x=>x.sort_order=all.indexOf(x.id));say('Gallery order saved.');}catch(e){say(e.message);}}
-function fileData(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result.split(',')[1]);r.onerror=reject;r.readAsDataURL(file);});}
+function teamPage(){
+  $('#team').innerHTML=`<form id="userForm" class="panel"><h2>Add an editor</h2><p>Editors can manage media and download backups. Only administrators manage the team and restore backups.</p>
+    <div class="row"><label>Email<input name="email" type="email" required></label><label>Temporary password<input name="password" autocomplete="new-password" type="password" minlength="12" placeholder="12+ characters" required></label><button class="primary">Add editor</button></div></form>
+    <div class="panel"><h2>Editors</h2>${team.map(u=>`<div class="record row"><b>${esc(u.email)}</b><button data-reset="${u.id}">Reset password</button><button class="danger" data-remove="${u.id}">Remove</button></div>`).join('')||'<p>No editors yet.</p>'}</div>`;
+  $('#userForm').onsubmit=e=>submit(e,'users','Editor added.');
+}
+function resetPassword(id){
+  modal('Reset editor password',`<form id="reset"><label>New password<input name="password" autocomplete="new-password" type="password" required minlength="12"></label><button class="primary">Reset password</button></form>`);
+  $('#reset').onsubmit=e=>{e.preventDefault();run(async()=>{await post('users/'+id,{password:$('#reset input').value},'PATCH');$('#modal').close();say('Password reset. Previous sessions ended.');},e.submitter);};
+}
+$('#passwordForm').onsubmit=e=>{
+  e.preventDefault();const {password,confirm}=Object.fromEntries(new FormData(e.target));
+  if(password!==confirm)return say('Passwords do not match.');
+  run(async()=>{await post('password',{password});location.reload();},e.submitter);
+};
+$('#linkForm').onsubmit=e=>{
+  e.preventDefault();const form=e.target,{url,title,visible}=Object.fromEntries(new FormData(form));
+  run(async()=>{await post('media/link',{url,title,hidden:!visible});form.reset();await refresh();say('Added to Video Gallery.');},e.submitter);
+};
+$('#app').addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  const d=b.dataset;
+  if(d.page)return go(d.page);
+  if(d.category)return go('library',{categoryFilter:d.category});
+  if(d.filter)return go('library',d.filter==='new'?{sort:'new'}:['image','video'].includes(d.filter)?{typeFilter:d.filter}:{visibilityFilter:d.filter});
+  if(d.open)return details(byId(d.open));
+  if(d.step){pageNo+=Number(d.step);library();window.scrollTo(0,0);return;}
+  if(d.bulk==='clear'){selected.clear();library();return;}
+  if(d.bulk==='all'){selected=new Set(matches.map(m=>m.id));library();return;}
+  if(d.bulk==='apply')return run(()=>bulk($('#action').value,[...selected],$('#destination').value),b);
+  if(d.act)return run(()=>cardAction(d.act,byId(b.closest('article').dataset.id)),b);
+  if(d.cat)return run(()=>categoryAction(b),b);
+  if(d.reset)return resetPassword(d.reset);
+  if(d.remove&&confirm('Remove this editor and end their sessions?'))run(async()=>{await post('users/'+d.remove,{},'DELETE');await refresh();},b);
+});
+$('#menu').onclick=()=>menu(true);
+$('#scrim').onclick=()=>menu(false);
+$('#profile').onclick=()=>go('settings');
+$('#help').onclick=()=>modal('Studio guide',`<h3>Prepare your media</h3><p>Press U to open Upload studio. Choose files, edit each one and use Upload all when ready. Untick Publish to keep a draft.</p>
+<h3>Organize your portfolio</h3><p>Press / to search. Open a card to edit its details. Use the star to feature it on the home page and the pin to put it first. Hidden items stay out of public galleries.</p>
+<p>In Portfolio order, drag the dotted handle or click it to enter a position. Pinned photos stay together.</p>
+<h3>Recover an item</h3><p>Open Trash and choose Restore. Publish it again when ready. Keep backups in Settings before deleting files permanently.</p>`);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')menu(false);
+  if(!user||$('dialog[open]')||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,textarea,select'))return;
+  if(e.key==='/'){e.preventDefault();go('library');$('#search').focus();}
+  if(e.key.toLowerCase()==='u')go('upload');
+});
+$$('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);if(el.ariaLabel)el.title=el.ariaLabel;});
+$('#reveal').onclick=()=>{const el=$('#loginForm [name=password]');el.type=el.type==='password'?'text':'password';$('#reveal').ariaLabel=el.type==='password'?'Show password':'Hide password';};
+$('#logout').onclick=()=>run(async()=>{await api('/api/logout',{method:'POST'});location.reload();});
+async function start(){
+  const session=await api('/api/admin/session');
+  user=session.user;
+  $('#login').hidden=true;$('#app').hidden=false;$('#nav').textContent='Loading…';
+  try{await refresh();go(location.hash.slice(1));}
+  catch(error){$('#loadError').hidden=false;$('#loadError').textContent=error.message+' Reload the page to retry.';}
+}
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault();const btn=e.submitter;btn.disabled=true;
+  try{
+    await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+    e.target.reset();await start();
+  }catch(err){$('#message').textContent=err.message;}
+  finally{btn.disabled=false;}
+};
+start().catch(e=>{if(e.message!=='Sign in required')$('#message').textContent=e.message;});
+
 function metaHeader(value){const bytes=new TextEncoder().encode(JSON.stringify(value));let raw='';for(const b of bytes)raw+=String.fromCharCode(b);return btoa(raw);}
-function convertImage(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const scale=Math.min(1,1920/img.width),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);canvas.toBlob(blob=>{URL.revokeObjectURL(url);blob?resolve({blob,width:canvas.width,height:canvas.height}):reject(Error('WebP conversion failed'));},'image/webp',.8);};img.onerror=()=>reject(Error('Could not read image'));img.src=url;});}
-function bytes(n){return n<1048576?`${Math.round(n/1024)} KB`:`${(n/1048576).toFixed(1)} MB`;}
-async function uploadImage(file,hidden=false,onProgress=()=>{}){const result=await convertImage(file),meta={type:'image',title:file.name.replace(/\.[^.]+$/,''),category_id:hidden?null:$('#uploadCategory').value,mime_type:'image/webp',width:result.width,height:result.height,hidden};const res=await xhrUpload('/api/admin/media',result.blob,{'Content-Type':'application/octet-stream','X-Media-Meta':metaHeader(meta)},onProgress);return {id:res.id,size:result.blob.size};}
-
-const FFMPEG_VERSION='0.12.15',FFMPEG_CORE_VERSION='0.12.10',VIDEO_MAX=50*1024*1024,VIDEO_SOURCE_MAX=512*1024*1024;
-let ffmpegBlobUrls=[];
-function loadFFmpegScript(){
-  if(globalThis.FFmpegWASM?.FFmpeg)return Promise.resolve();
-  return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=`https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@${FFMPEG_VERSION}/dist/umd/ffmpeg.js`;script.onload=()=>globalThis.FFmpegWASM?.FFmpeg?resolve():reject(Error('The video converter did not load correctly.'));script.onerror=()=>reject(Error('Could not load the video converter. Check the internet connection and try again.'));document.head.append(script);});
-}
-async function remoteBlobUrl(url,mime){const response=await fetch(url,{mode:'cors',cache:'force-cache'});if(!response.ok)throw Error(`Could not download video converter file (${response.status}).`);const blobUrl=URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:mime}));ffmpegBlobUrls.push(blobUrl);return blobUrl;}
-async function getFFmpeg(){
-  if(ffmpegInstance?.loaded)return ffmpegInstance;
-  if(ffmpegLoading)return ffmpegLoading;
-  ffmpegLoading=(async()=>{
-    $('#videoProgress').textContent='Loading the browser video converter. The first load is about 31 MB; your video stays on this device.';
-    await loadFFmpegScript();
-    const cdn=`https://cdn.jsdelivr.net/npm/@ffmpeg`;
-    const ffmpeg=new globalThis.FFmpegWASM.FFmpeg();
-    const [classWorkerURL,coreURL,wasmURL]=await Promise.all([
-      remoteBlobUrl(`${cdn}/ffmpeg@${FFMPEG_VERSION}/dist/umd/814.ffmpeg.js`,'text/javascript'),
-      remoteBlobUrl(`${cdn}/core@${FFMPEG_CORE_VERSION}/dist/umd/ffmpeg-core.js`,'text/javascript'),
-      remoteBlobUrl(`${cdn}/core@${FFMPEG_CORE_VERSION}/dist/umd/ffmpeg-core.wasm`,'application/wasm')
-    ]);
-    await ffmpeg.load({classWorkerURL,coreURL,wasmURL});
-    ffmpegInstance=ffmpeg;
-    return ffmpeg;
-  })();
-  try{return await ffmpegLoading;}finally{ffmpegLoading=null;}
-}
-function sourceExtension(file){const ext=file.name.split('.').pop().toLowerCase();if(/^[a-z0-9]{1,10}$/.test(ext)&&ext!==file.name.toLowerCase())return ext;return file.type==='video/mp4'?'mp4':file.type==='video/webm'?'webm':'bin';}
-function videoFilterGraph(){const crop=(Number($('#videoCrop').value)||0)/100,brightness=Number($('#videoBrightness').value)||0,contrast=(Number($('#videoContrast').value)||100)/100,saturation=(Number($('#videoSaturation').value)||100)/100;return `scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,crop=trunc(iw*(1-2*${crop})/2)*2:trunc(ih*(1-2*${crop})/2)*2:trunc(iw*${crop}/2)*2:trunc(ih*${crop}/2)*2,eq=brightness=${brightness.toFixed(2)}:contrast=${contrast.toFixed(2)}:saturation=${saturation.toFixed(2)}`;}
-async function makeVideoPoster(ffmpeg){try{const code=await ffmpeg.exec(['-ss','1','-i','output.webm','-frames:v','1','-vf','scale=w=640:h=640:force_original_aspect_ratio=decrease','-c:v','libwebp','-quality','78','poster.webp']);if(code!==0)return null;const data=await ffmpeg.readFile('poster.webp');return new File([data],'video-poster.webp',{type:'image/webp'});}catch{return null;}}
-function readVideoSize(blob){return new Promise(resolve=>{const video=document.createElement('video'),url=URL.createObjectURL(blob),done=()=>{const size={width:video.videoWidth||null,height:video.videoHeight||null};URL.revokeObjectURL(url);resolve(size);};video.onloadedmetadata=done;video.onerror=done;video.src=url;window.setTimeout(done,2500);});}
-async function compressAndSaveVideo(sourceFile){
-  if(sourceFile.size>VIDEO_SOURCE_MAX)throw Error(`Choose a source video smaller than ${bytes(VIDEO_SOURCE_MAX)} so this browser can process it.`);
-  const button=$('#uploadVideo'),status=$('#videoProgress');button.disabled=true;
-  try{
-    const ffmpeg=await getFFmpeg(),inputName=`input.${sourceExtension(sourceFile)}`,baseCRF=Number($('#videoQuality').value)||34,filter=videoFilterGraph();
-    status.textContent=`Preparing ${sourceFile.name} (${bytes(sourceFile.size)}).`;
-    await ffmpeg.writeFile(inputName,new Uint8Array(await sourceFile.arrayBuffer()));
-    let output=null,quality=baseCRF;
-    for(let attempt=0;attempt<3;attempt++,quality+=4){
-      try{await ffmpeg.deleteFile('output.webm');}catch{}
-      status.textContent=`Compressing video · pass ${attempt+1} of 3…`;
-      const onProgress=({progress})=>{if(Number.isFinite(progress)&&progress>=0&&progress<=1)status.textContent=`Compressing video · ${Math.round(progress*100)}%`};
-      ffmpeg.on('progress',onProgress);
-      let resultCode;
-      try{resultCode=await ffmpeg.exec(['-i',inputName,'-map','0:v:0','-map','0:a?','-vf',filter,'-c:v','libvpx-vp9','-crf',String(quality),'-b:v','0','-deadline','good','-cpu-used','4','-pix_fmt','yuv420p','-c:a','libopus','-b:a','96k','-f','webm','output.webm']);}
-      finally{ffmpeg.off('progress',onProgress);}
-      if(resultCode!==0)throw Error('This file could not be converted. It may use a protected or unsupported video codec.');
-      output=new Blob([await ffmpeg.readFile('output.webm')],{type:'video/webm'});
-      if(output.size<=VIDEO_MAX)break;
-      if(attempt===2)throw Error(`The compressed video is still larger than ${bytes(VIDEO_MAX)}. Choose “Smaller file” or crop it more and try again.`);
-    }
-    const size=await readVideoSize(output),posterFile=await makeVideoPoster(ffmpeg);let poster=null;
-    if(posterFile){try{poster=await uploadImage(posterFile,true);}catch{}}
-    const meta={type:'video',mime_type:'video/webm',title:$('#videoTitle').value.trim()||sourceFile.name.replace(/\.[^.]+$/,''),category_id:videoGalleryId(),width:size.width,height:size.height,thumbnail_id:poster?.id||null,poster_url:poster?`/api/file/${poster.id}`:''};
-    if(editingVideo){
-      status.textContent='Saving the edited video…';
-      const response=await fetch(`/api/admin/media/${encodeURIComponent(editingVideo.id)}/replace`,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Media-Meta':metaHeader(meta)},body:output});const data=await response.json();if(!response.ok)throw Error(data.error||'Could not replace this video.');
-      await post(`/api/admin/media/${editingVideo.id}`,{title:meta.title,poster_url:meta.poster_url,thumbnail_id:meta.thumbnail_id},'PATCH');
-      status.textContent=`Video updated · ${bytes(sourceFile.size)} → ${bytes(output.size)} as WebM.`;
-    }else{
-      status.textContent='Adding video to Video Gallery…';
-      await xhrUpload('/api/admin/media',output,{'Content-Type':'application/octet-stream','X-Media-Meta':metaHeader(meta)},n=>status.textContent=`Uploading compressed video… ${n}%`);
-      status.textContent=`Video added to Video Gallery · ${bytes(sourceFile.size)} → ${bytes(output.size)} as WebM.`;
-    }
-    editingVideo=null;$('#clearVideoEdit').hidden=true;await load();
-  }finally{button.disabled=false;}
-}
-
-// --- Event bindings (all with null-safety) ---
-const loginForm=$('#loginForm');
-if(loginForm)loginForm.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await post('/api/login',{email:f.get('email'),password:f.get('password')});$('#message').textContent='Signed in.';await load();}catch(x){$('#message').textContent=x.message;}};
-
-// Both logout buttons
-const logoutBtn=$('#logout');if(logoutBtn)logoutBtn.onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload();};
-const logoutApp=$('#logoutApp');if(logoutApp)logoutApp.onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload();};
-
-const imageFiles=$('#imageFiles');
-if(imageFiles){
-  imageFiles.onchange=async e=>{for(const file of e.target.files){const row=document.createElement('div'),p=document.createElement('p'),bar=document.createElement('progress');bar.max=100;bar.value=0;p.textContent=`Preparing ${file.name} (${bytes(file.size)})`;row.append(p,bar);$('#imageProgress').append(row);try{const u=await uploadImage(file,false,n=>bar.value=n);p.textContent=`Uploaded ${file.name}: ${bytes(file.size)} → ${bytes(u.size)}`;bar.value=100;}catch(x){p.textContent=`${file.name}: ${x.message}`;bar.remove();}}e.target.value='';await load();};
-  const dropZone=imageFiles.parentElement;
-  if(dropZone){dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag-over');});dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('drag-over');const transfer=new DataTransfer();[...e.dataTransfer.files].forEach(f=>transfer.items.add(f));imageFiles.files=transfer.files;imageFiles.dispatchEvent(new Event('change',{bubbles:true}));});}
-}
-
-const linkForm=$('#linkForm');
-if(linkForm)linkForm.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{const result=await post('/api/admin/media/link',{url:f.get('url'),title:f.get('title'),category_id:videoGalleryId()});say(`Added ${result.provider} video to Video Gallery.`);e.target.reset();await load();}catch(x){say(x.message);}};
-
-const uploadVideoBtn=$('#uploadVideo');
-let programmaticVideoChange=false;
-const videoFile=$('#videoFile'),videoPreview=$('#videoPreview'),videoPreviewFrame=$('#videoPreviewFrame');
-if(videoFile)videoFile.onchange=()=>{const file=videoFile.files[0];if(!programmaticVideoChange)editingVideo=null;programmaticVideoChange=false;updateVideoPreview(file);if(file&&!editingVideo)$('#videoTitle').value=file.name.replace(/\.[^.]+$/,'');};
-function updateVideoPreview(file){if(!videoPreview||!videoPreviewFrame)return;if(videoSourceUrl){URL.revokeObjectURL(videoSourceUrl);videoSourceUrl=null;}if(!file){videoPreviewFrame.hidden=true;return;}videoSourceUrl=URL.createObjectURL(file);videoPreview.src=videoSourceUrl;videoPreviewFrame.hidden=false;$('#videoPreviewNote').textContent='Preview is optional. Some formats may not preview in this browser but can still be converted.';videoPreview.onerror=()=>{$('#videoPreviewNote').textContent='This browser cannot preview the source format. The file can still be converted.';};applyVideoPreviewEdits();}
-function applyVideoPreviewEdits(){const crop=Number($('#videoCrop')?.value||0)/100,brightness=100+Number($('#videoBrightness')?.value||0)*100,contrast=Number($('#videoContrast')?.value||100),saturation=Number($('#videoSaturation')?.value||100);if(videoPreviewFrame){videoPreviewFrame.style.setProperty('--video-crop-scale',String(1/(1-2*crop)));videoPreviewFrame.style.setProperty('--video-brightness',`${brightness}%`);videoPreviewFrame.style.setProperty('--video-contrast',`${contrast}%`);videoPreviewFrame.style.setProperty('--video-saturation',`${saturation}%`);}}
-const videoControls=[['videoCrop','videoCropValue',value=>`${value}%`],['videoBrightness','videoBrightnessValue',value=>Number(value)>0?`+${value}`:String(value)],['videoContrast','videoContrastValue',value=>`${value}%`],['videoSaturation','videoSaturationValue',value=>`${value}%`]];
-videoControls.forEach(([id,output,format])=>{const control=$(`#${id}`);if(control)control.addEventListener('input',()=>{$(`#${output}`).textContent=format(control.value);applyVideoPreviewEdits();});});
-const resetVideoEdits=$('#resetVideoEdits');if(resetVideoEdits)resetVideoEdits.onclick=()=>{for(const [id,output,format]of videoControls){const control=$(`#${id}`);if(control){control.value=id==='videoBrightness'?'0':id==='videoContrast'||id==='videoSaturation'?'100':'0';$(`#${output}`).textContent=format(control.value);}}applyVideoPreviewEdits();};
-const clearVideoEdit=$('#clearVideoEdit');if(clearVideoEdit)clearVideoEdit.onclick=()=>{editingVideo=null;videoFile.value='';$('#videoTitle').value='';clearVideoEdit.hidden=true;updateVideoPreview(null);$('#videoProgress').textContent='Ready for a new video.';setDashboardTab('upload');};
-if(uploadVideoBtn)uploadVideoBtn.onclick=async()=>{const file=videoFile?.files[0];if(!file){$('#videoProgress').textContent='Choose a video file first.';return;}try{await compressAndSaveVideo(file);}catch(error){$('#videoProgress').textContent=error.message||'Video conversion failed.';}};
-
-const searchEl=$('#search');if(searchEl)searchEl.oninput=render;
-['typeFilter','categoryFilter','visibilityFilter'].forEach(id=>{const el=$('#'+id);if(el)el.onchange=render;});
-const gridView=$('#gridView');if(gridView)gridView.onclick=()=>{listMode=false;gridView.setAttribute('aria-pressed','true');$('#listView').setAttribute('aria-pressed','false');render();};
-const listView=$('#listView');if(listView)listView.onclick=()=>{listMode=true;listView.setAttribute('aria-pressed','true');$('#gridView').setAttribute('aria-pressed','false');render();};
-const selectAll=$('#selectAll');if(selectAll)selectAll.onchange=()=>{$$('.select-item').forEach(x=>x.checked=selectAll.checked);};
-
-$$('[data-bulk]').forEach(b=>b.onclick=async()=>{let ids=selectedIds();if(b.dataset.bulk==='pin'||b.dataset.bulk==='unpin')ids=ids.filter(id=>media.find(item=>item.id===id)?.type==='image');if(!ids.length)return say(b.dataset.bulk==='pin'||b.dataset.bulk==='unpin'?'Select at least one photo.':'Select at least one item.');if(b.dataset.bulk==='delete'&&!confirm(`Delete ${ids.length} selected gallery item(s)?`))return;const bulkCat=$('#bulkCategory');try{await post('/api/admin/bulk',{ids,action:b.dataset.bulk,category_id:bulkCat?bulkCat.value:null});await load();say('Bulk action complete.');}catch(x){say(x.message);}});
-
-const categoryForm=$('#categoryForm');
-if(categoryForm)categoryForm.onsubmit=async e=>{e.preventDefault();try{await post('/api/admin/categories',{name:new FormData(e.target).get('name')});e.target.reset();await load();say('Category added.');}catch(x){say(x.message);}};
-
-async function renderCategories(){const box=$('#categoryList');if(!box)return;box.replaceChildren();for(const [index,cat] of categories.entries()){const row=document.createElement('div');row.className='toolbar';const name=input(cat.name,'Category name');const rename=button('Rename',async()=>{await post(`/api/admin/categories/${cat.id}`,{name:name.value},'PATCH');await load();});const move=async to=>{if(to<0||to>=categories.length)return;const order=categories.map(x=>x.id);[order[index],order[to]]=[order[to],order[index]];await post('/api/admin/categories/reorder',{ids:order});await load();};const up=button('Move up',()=>move(index-1));const down=button('Move down',()=>move(index+1));const del=button('Delete category',async()=>{if(!confirm(`Delete category "${cat.name}"? Items in it must be moved first.`))return;await api(`/api/admin/categories/${cat.id}`,{method:'DELETE'});await load();});row.append(name,rename,up,down);if(role==='admin')row.append(del);box.append(row);}}
-
-async function loadTeam(){try{const users=await api('/api/admin/users'),box=$('#teamList');if(!box)return;box.replaceChildren();for(const user of users){const row=document.createElement('div');row.className='toolbar';const label=document.createElement('span');label.textContent=user.email;const reset=document.createElement('input');reset.type='password';reset.placeholder='New password (12+ characters)';const save=button('Reset password',async()=>{await post(`/api/admin/users/${user.id}`,{password:reset.value},'PATCH');say('Editor password reset; their old sessions ended.');});const remove=button('Remove editor',async()=>{if(confirm(`Remove ${user.email}?`))await api(`/api/admin/users/${user.id}`,{method:'DELETE'});await loadTeam();});row.append(label,reset,save,remove);box.append(row);}}catch(e){say(e.message);}}
-
-const userForm=$('#userForm');
-if(userForm)userForm.onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await post('/api/admin/users',{email:f.get('email'),password:f.get('password')});e.target.reset();await loadTeam();say('Editor account added.');}catch(x){say(x.message);}};
-
-const passwordForm=$('#passwordForm');
-if(passwordForm)passwordForm.onsubmit=async e=>{e.preventDefault();try{await post('/api/admin/password',{password:new FormData(e.target).get('password')});location.reload();}catch(x){say(x.message);}};
-
-const backupBtn=$('#backup');
-if(backupBtn)backupBtn.onclick=async()=>{try{say('Building ZIP backup. Large libraries may take a few minutes.');const data=await api('/api/admin/export'),filesMap={};for(const item of data.media.filter(m=>m.source==='upload'))filesMap[item.id]=`uploads/${item.id}${item.mime_type==='video/mp4'?'.mp4':item.mime_type==='video/webm'?'.webm':item.mime_type==='image/png'?'.png':item.mime_type==='image/jpeg'?'.jpg':'.webp'}`;data.uploaded_files=filesMap;const files=[{name:'backup.json',bytes:new TextEncoder().encode(JSON.stringify(data,null,2))}];for(const item of data.media.filter(m=>m.source==='upload')){const r=await fetch(`/api/file/${encodeURIComponent(item.id)}`);if(!r.ok)throw Error(`Could not read ${item.title}`);files.push({name:filesMap[item.id],bytes:new Uint8Array(await r.arrayBuffer())});}const blob=zipStore(files);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sepolia-media-backup.zip';a.click();say('ZIP backup downloaded.');}catch(x){say(`Backup failed: ${x.message}`);}};
-
+const backupNote=message=>$('#backupStatus').textContent=message;
+$('#restore').onclick=()=>$('#restoreZip').click();
+const backupBtn=$('#backup'),restoreZip=$('#restoreZip');
+if(backupBtn)backupBtn.onclick=async()=>{try{backupNote('Building ZIP backup. Large libraries may take a few minutes.');const data=await api('/api/admin/export'),filesMap={};for(const item of data.media.filter(m=>m.source==='upload'))filesMap[item.id]=`uploads/${item.id}${item.mime_type==='video/mp4'?'.mp4':item.mime_type==='video/webm'?'.webm':item.mime_type==='image/png'?'.png':item.mime_type==='image/jpeg'?'.jpg':'.webp'}`;data.uploaded_files=filesMap;const files=[{name:'backup.json',bytes:new TextEncoder().encode(JSON.stringify(data,null,2))}];for(const item of data.media.filter(m=>m.source==='upload')){const r=await fetch(src(item),{cache:'no-store'});if(!r.ok)throw Error(`Could not read ${item.title}`);files.push({name:filesMap[item.id],bytes:new Uint8Array(await r.arrayBuffer())});}const blob=zipStore(files);const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='sepolia-media-backup.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);backupNote('ZIP backup downloaded.');}catch(x){backupNote(`Backup failed: ${x.message}`);}};
 function zipStore(files){const enc=new TextEncoder(),parts=[],central=[];let offset=0;const crc32=data=>{let c=0xffffffff;for(const byte of data){c^=byte;for(let k=0;k<8;k++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;};for(const f of files){const name=enc.encode(f.name),data=f.bytes,crc=crc32(data),head=new Uint8Array(30+name.length),v=new DataView(head.buffer);v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x800,true);v.setUint16(8,0,true);v.setUint32(14,crc,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,name.length,true);head.set(name,30);parts.push(head,data);const dir=new Uint8Array(46+name.length),d=new DataView(dir.buffer);d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(10,0,true);d.setUint32(16,crc,true);d.setUint32(20,data.length,true);d.setUint32(24,data.length,true);d.setUint16(28,name.length,true);d.setUint32(42,offset,true);dir.set(name,46);central.push(dir);offset+=head.length+data.length;}const centralSize=central.reduce((n,x)=>n+x.length,0),end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,offset,true);return new Blob([...parts,...central,end],{type:'application/zip'});}
-
-const restoreZip=$('#restoreZip');
-if(restoreZip)restoreZip.onchange=async()=>{const file=restoreZip.files[0];if(!file)return;if(!confirm('Restore items from this dashboard ZIP? Existing matching IDs will be skipped.'))return;try{say('Reading backup…');const raw=new Uint8Array(await file.arrayBuffer()),view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength),decoder=new TextDecoder(),entries=new Map();let p=0;while(p+30<raw.length&&view.getUint32(p,true)===0x04034b50){const method=view.getUint16(p+8,true),size=view.getUint32(p+18,true),nameLength=view.getUint16(p+26,true),extra=view.getUint16(p+28,true),name=decoder.decode(raw.slice(p+30,p+30+nameLength)),start=p+30+nameLength+extra;if(method!==0)throw Error('Choose an uncompressed ZIP made by this dashboard.');entries.set(name,raw.slice(start,start+size));p=start+size;}const backup=entries.get('backup.json');if(!backup)throw Error('ZIP does not contain backup.json.');const data=JSON.parse(decoder.decode(backup)),map={};for(const c of data.categories||[]){const result=await post('/api/admin/restore/category',c);map[c.id]=result.id;}let count=0;for(const original of data.media||[]){const item={...original,category_id:map[original.category_id]||null};if(original.source==='upload'){const fileBytes=entries.get(data.uploaded_files?.[original.id]);if(!fileBytes)throw Error(`Backup is missing the file for ${original.title||original.id}`);const r=await fetch('/api/admin/restore/item',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Media-Meta':metaHeader(item)},body:fileBytes});const result=await r.json();if(!r.ok)throw Error(result.error||'Restore failed');}else await post('/api/admin/restore/item',item);count++;}say(`Restore finished; processed ${count} items.`);await load();}catch(e){say(`Restore failed: ${e.message}`);}finally{restoreZip.value='';}};
-
-// Photo editor: crop and rotate at original resolution, then save the adjustments as WebP.
-const canvas=$('#cropCanvas'),ctx=canvas?canvas.getContext('2d'):null;let sourceImage=null,selection=null,dragStart=null,rotation=0,cropItem=null,previewScale=1;
-function photoFilter(){return `brightness(${$('#photoBrightness').value}%) contrast(${$('#photoContrast').value}%) saturate(${$('#photoSaturation').value}%)`;}
-function drawCrop(){if(!sourceImage||!ctx)return;const swap=rotation%180!==0,fullWidth=swap?sourceImage.height:sourceImage.width,fullHeight=swap?sourceImage.width:sourceImage.height;previewScale=Math.min(1,1100/fullWidth,620/fullHeight);canvas.width=Math.max(1,Math.round(fullWidth*previewScale));canvas.height=Math.max(1,Math.round(fullHeight*previewScale));ctx.save();ctx.filter=photoFilter();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(rotation*Math.PI/180);ctx.drawImage(sourceImage,-sourceImage.width*previewScale/2,-sourceImage.height*previewScale/2,sourceImage.width*previewScale,sourceImage.height*previewScale);ctx.restore();if(selection){ctx.save();ctx.filter='none';ctx.strokeStyle='#a67d48';ctx.lineWidth=Math.max(2,2/previewScale);ctx.strokeRect(selection.x,selection.y,selection.w,selection.h);ctx.restore();}}
-function updatePhotoControls(){for(const [id,output]of [['photoBrightness','photoBrightnessValue'],['photoContrast','photoContrastValue'],['photoSaturation','photoSaturationValue']])$(`#${output}`).textContent=`${$(`#${id}`).value}%`;drawCrop();}
-for(const id of ['photoBrightness','photoContrast','photoSaturation'])$(`#${id}`)?.addEventListener('input',updatePhotoControls);
-async function openCrop(item){cropItem=item;rotation=0;selection=null;const image=new Image();image.crossOrigin='anonymous';image.onload=()=>{sourceImage=image;updatePhotoControls();$('#cropDialog').showModal();};image.onerror=()=>say('Could not open this photo for editing.');image.src=item.source==='static'?item.external_url:`/api/file/${encodeURIComponent(item.id)}`;}
-if(canvas){
-  canvas.onpointerdown=e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;dragStart={x,y};selection={x,y,w:0,h:0};canvas.setPointerCapture(e.pointerId);drawCrop();};
-  canvas.onpointermove=e=>{if(!dragStart)return;const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*canvas.width/r.width,y=(e.clientY-r.top)*canvas.height/r.height;selection={x:Math.min(x,dragStart.x),y:Math.min(y,dragStart.y),w:Math.abs(x-dragStart.x),h:Math.abs(y-dragStart.y)};drawCrop();};
-  canvas.onpointerup=()=>{dragStart=null;};
-}
-const rotateBtn=$('#rotateImage');if(rotateBtn)rotateBtn.onclick=()=>{rotation=(rotation+90)%360;selection=null;drawCrop();};
-const resetCropBtn=$('#resetCrop');if(resetCropBtn)resetCropBtn.onclick=()=>{selection=null;rotation=0;$('#photoBrightness').value='100';$('#photoContrast').value='100';$('#photoSaturation').value='100';updatePhotoControls();};
-const saveCropBtn=$('#saveCrop');
-if(saveCropBtn)saveCropBtn.onclick=async()=>{try{const swap=rotation%180!==0,w=swap?sourceImage.height:sourceImage.width,h=swap?sourceImage.width:sourceImage.height;let sx=0,sy=0,sw=canvas.width,sh=canvas.height;if(selection&&selection.w>8&&selection.h>8){sx=selection.x;sy=selection.y;sw=selection.w;sh=selection.h;}const rotated=document.createElement('canvas');rotated.width=w;rotated.height=h;const rc=rotated.getContext('2d');rc.filter=photoFilter();rc.translate(w/2,h/2);rc.rotate(rotation*Math.PI/180);rc.drawImage(sourceImage,-sourceImage.width/2,-sourceImage.height/2);const out=document.createElement('canvas');out.width=Math.max(1,Math.round(sw/previewScale));out.height=Math.max(1,Math.round(sh/previewScale));const c=out.getContext('2d');c.drawImage(rotated,sx/previewScale,sy/previewScale,sw/previewScale,sh/previewScale,0,0,out.width,out.height);const blob=await new Promise(resolve=>out.toBlob(resolve,'image/webp',.88));if(!blob)throw Error('Could not create the edited photo.');const file=new File([blob],'edited.webp',{type:'image/webp'});await replaceMedia(cropItem,file);$('#cropDialog').close();}catch(e){say(e.message);}};
-
-async function openVideoEditor(item,file){
-  try{
-    if(item&&!file){const response=await fetch(`/api/file/${encodeURIComponent(item.id)}`);if(!response.ok)throw Error('Could not read this video. Choose a replacement file instead.');const blob=await response.blob(),ext=item.mime_type==='video/webm'?'webm':'mp4';file=new File([blob],`${(item.title||'portfolio-video').replace(/[^a-z0-9-_]+/gi,'-')}.${ext}`,{type:item.mime_type||blob.type||'video/webm'});}
-    if(!file)throw Error('Choose a video file to edit.');editingVideo=item||null;$('#videoTitle').value=item?.title||file.name.replace(/\.[^.]+$/,'');$('#clearVideoEdit').hidden=!item;const transfer=new DataTransfer();transfer.items.add(file);programmaticVideoChange=true;videoFile.files=transfer.files;videoFile.dispatchEvent(new Event('change',{bubbles:true}));setDashboardTab('upload');$('#videoUploadHeading').scrollIntoView({behavior:'smooth',block:'start'});$('#videoProgress').textContent=item?'Ready to crop, adjust and save this video.':'Ready to compress and add this video.';
-  }catch(error){say(error.message);}
-}
-
-async function replaceMedia(item,file){try{if(item.type==='video'){await openVideoEditor(item,file);return;}const result=await convertImage(file);await post(`/api/admin/media/${item.id}/replace`,{data:await fileData(result.blob),mime_type:'image/webp',width:result.width,height:result.height});say('Photo replaced and optimized.');await load();}catch(e){say(e.message);}}
-
-// Category controls are rendered after the initial API load.
-const originalLoad=load;load=async()=>{await originalLoad();if(!$('#app').hidden)await renderCategories();};
-(async()=>{try{await load();}catch(error){showStartupError(`Dashboard could not start: ${error?.message||String(error)}. Reload the page or check the browser console.`);}})();
+if(restoreZip)restoreZip.onchange=async()=>{const file=restoreZip.files[0];if(!file)return;if(!confirm('Restore items from this dashboard ZIP? Existing matching IDs will be skipped.'))return;try{backupNote('Reading backup…');const raw=new Uint8Array(await file.arrayBuffer()),view=new DataView(raw.buffer,raw.byteOffset,raw.byteLength),decoder=new TextDecoder(),entries=new Map();let p=0;while(p+30<raw.length&&view.getUint32(p,true)===0x04034b50){const method=view.getUint16(p+8,true),size=view.getUint32(p+18,true),nameLength=view.getUint16(p+26,true),extra=view.getUint16(p+28,true),name=decoder.decode(raw.slice(p+30,p+30+nameLength)),start=p+30+nameLength+extra;if(method!==0)throw Error('Choose an uncompressed ZIP made by this dashboard.');entries.set(name,raw.slice(start,start+size));p=start+size;}const backup=entries.get('backup.json');if(!backup)throw Error('ZIP does not contain backup.json.');const data=JSON.parse(decoder.decode(backup)),map={};for(const c of data.categories||[]){const result=await post('restore/category',c);map[c.id]=result.id;}let count=0,skipped=0;const ordered=[...data.media].sort((a,b)=>Number(!!a.thumbnail_id)-Number(!!b.thumbnail_id));for(const original of ordered){const item={...original,category_id:map[original.category_id]||null};if(original.source==='upload'){const fileBytes=entries.get(data.uploaded_files?.[original.id]);if(!fileBytes)throw Error(`Backup is missing the file for ${original.title||original.id}`);const r=await fetch('/api/admin/restore/item',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-Media-Meta':metaHeader(item)},body:fileBytes});const result=await r.json();if(!r.ok)throw Error(result.error||'Restore failed');if(result.existing)skipped++;}else if((await post('restore/item',item)).existing)skipped++;count++;}backupNote(`Restored ${count-skipped} items. Skipped ${skipped} existing items.`);await refresh();}catch(e){backupNote(`Restore failed: ${e.message}`);}finally{restoreZip.value='';}};

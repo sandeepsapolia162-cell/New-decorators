@@ -1,232 +1,119 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>Media Dashboard | Sepolia Decorators</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/admin.css?v=admin-visible-20261117-2">
-  <style>
-    body.admin-body{opacity:1!important;visibility:visible!important}
-    body.admin-body #login:not([hidden]){display:grid!important;opacity:1!important;visibility:visible!important}
-  </style>
+  <title>Studio · Sepolia Decorators</title>
+  <link rel="icon" href="/images/favicon.png">
+  <link rel="stylesheet" href="/css/admin.css?v=studio1">
+  <script type="module" src="/js/admin.js?v=studio1"></script>
 </head>
-<body class="admin-body page-loaded">
-<main class="dash">
-  <header class="dash-header">
-    <div>
-      <p class="eyebrow">SEPOLIA DECORATORS</p>
-      <h1>Media dashboard</h1>
-      <p class="dashboard-intro">Add, organize and polish the photos and videos on your website.</p>
-    </div>
-    <div class="actions">
-      <a class="btn btn-dark" href="/portfolio.html">View portfolio</a>
-      <button id="logout" class="btn btn-dark" type="button">Sign out</button>
-    </div>
-  </header>
-
-  <section id="startupError" class="admin-error" role="alert" aria-live="assertive" hidden>
-    <h2>Dashboard could not start</h2>
-    <p id="startupErrorText">The media service did not respond. Reload the page and try again.</p>
-  </section>
-  <noscript>
-    <section class="admin-error" role="alert">
-      <h2>JavaScript is turned off</h2>
-      <p>Sign in and media tools need JavaScript to contact the secure media service.</p>
-    </section>
-  </noscript>
-
-  <section id="login" class="login-panel panel" aria-labelledby="loginHeading">
-    <div class="login-copy">
-      <p class="eyebrow">PRIVATE MEDIA LIBRARY</p>
-      <h2 id="loginHeading">Sign in to manage your site</h2>
-      <p>Your photos, videos and account settings are kept in the protected dashboard.</p>
-    </div>
-    <form id="loginForm">
-      <label>Email <input name="email" type="email" required autocomplete="username"></label>
-      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
-      <button class="btn btn-primary" type="submit">Sign in</button>
-      <p id="message" role="status" aria-live="polite"></p>
-      <a href="/admin/setup">First-time setup</a>
+<body>
+<section id="login">
+  <div class="cover">
+    <div class="brand"><span class="mark">S</span> Sepolia Decorators</div>
+    <div><small>SEPOLIA STUDIO</small><h1>Your work,<br><em>beautifully presented.</em></h1></div>
+  </div>
+  <div class="signin">
+    <form id="loginForm" method="post" action="/api/login">
+      <small>PRIVATE WORKSPACE</small>
+      <h2>Welcome back</h2>
+      <p>Sign in to manage your portfolio.</p>
+      <label>Email address<input type="email" name="email" autocomplete="username" required></label>
+      <label>Password<span class="field"><input type="password" name="password" autocomplete="current-password" required><button type="button" id="reveal" class="icon" aria-label="Show password" data-icon="eye"></button></span></label>
+      <button class="primary wide">Sign in <i data-icon="right"></i></button>
+      <p role="status" id="message"></p>
+      <noscript>Turn on JavaScript to use the studio.</noscript>
+      <div class="spread"><a href="/portfolio.html">View portfolio</a><a href="/admin/setup">First-time setup</a></div>
     </form>
-  </section>
-
-  <section id="app" hidden>
-    <div class="dashboard-summary">
-      <div class="stats">
-        <article class="stat-card"><span>Library items</span><strong id="count">0</strong></article>
-        <article class="stat-card">
-          <div class="stat-heading"><span>Storage used</span><strong id="storage">0 MB</strong></div>
-          <progress id="storageBar" max="100" value="0" aria-label="Storage used"></progress>
-          <small>Shared 500 MB media allowance</small>
-        </article>
-      </div>
-    </div>
-
-    <nav class="dashboard-nav" aria-label="Dashboard sections" role="tablist">
-      <button type="button" role="tab" aria-selected="true" data-dashboard-tab="overview">Overview</button>
-      <button type="button" role="tab" aria-selected="false" data-dashboard-tab="upload">Add media</button>
-      <button type="button" role="tab" aria-selected="false" data-dashboard-tab="library">Library</button>
-      <button type="button" role="tab" aria-selected="false" data-dashboard-tab="manage">Organize</button>
-      <button type="button" role="tab" aria-selected="false" data-dashboard-tab="settings">Settings</button>
-    </nav>
-
-    <section class="dashboard-panel" data-dashboard-panel="overview" role="tabpanel">
-      <div class="panel-heading">
-        <div><p class="eyebrow">YOUR WEBSITE MEDIA</p><h2>At a glance</h2></div>
-        <button class="btn btn-primary" type="button" data-open-dashboard-tab="upload">Add photos or videos</button>
-      </div>
-      <p class="tip">Pinned photos rise to the top of their category and the All view. Featured videos appear in their own section on the home page.</p>
-      <h3 class="subheading">Recently added</h3>
-      <ul id="recent" class="admin-recent"></ul>
-      <div class="panel-heading overview-photo-heading">
-        <h3 class="subheading">Latest photos</h3>
-        <button class="btn btn-quiet" type="button" data-open-dashboard-tab="library">Open photo library</button>
-      </div>
-      <div id="overviewPhotos" class="overview-photo-grid" aria-label="Latest photos"></div>
-      <p id="overviewPhotosEmpty" class="tip" hidden>No photos have been added yet.</p>
-    </section>
-
-    <section class="dashboard-panel" data-dashboard-panel="upload" role="tabpanel" hidden>
-      <div class="panel-heading">
-        <div><p class="eyebrow">ADD TO YOUR PORTFOLIO</p><h2>Add media</h2></div>
-        <p class="tip">Images become optimized WebP files. Videos are converted in your browser and saved as compressed WebM.</p>
-      </div>
-      <div class="upload-grid">
-        <section class="panel upload-card" aria-labelledby="imageUploadHeading">
-          <div class="upload-card-heading"><span class="media-icon" aria-hidden="true">✦</span><div><h3 id="imageUploadHeading">Photos</h3><p>Upload one or more images</p></div></div>
-          <label>Portfolio category
-            <select id="uploadCategory"></select>
-          </label>
-          <label class="drop">Drop photos here or choose files
-            <input id="imageFiles" type="file" accept="image/*" multiple>
-          </label>
-          <p class="tip">Photos are resized to a portfolio-friendly size and converted to WebP to reduce storage and loading time.</p>
-          <div id="imageProgress" class="upload-progress" aria-live="polite"></div>
-        </section>
-
-        <section class="panel upload-card" aria-labelledby="videoUploadHeading">
-          <div class="upload-card-heading"><span class="media-icon" aria-hidden="true">▶</span><div><h3 id="videoUploadHeading">Videos</h3><p>Choose a source video in any common format</p></div></div>
-          <label>Video file
-            <input id="videoFile" type="file" accept="video/*,.avi,.mov,.mkv,.m4v,.mpg,.mpeg,.3gp,.flv,.ts,.mts,.m2ts,.wmv,.asf,.ogv">
-          </label>
-          <button id="clearVideoEdit" class="btn btn-quiet" type="button" hidden>Start a new video</button>
-          <div class="video-preview-frame" id="videoPreviewFrame" hidden>
-            <video id="videoPreview" controls playsinline preload="metadata"></video>
-            <p id="videoPreviewNote" class="tip"></p>
-          </div>
-          <label>Title <input id="videoTitle" maxlength="200" placeholder="Give this video a name"></label>
-          <p class="destination-note"><strong>Destination:</strong> Portfolio → Video Gallery</p>
-          <label>Compression
-            <select id="videoQuality"><option value="34" selected>Balanced · recommended</option><option value="38">Smaller file</option><option value="30">Higher quality</option></select>
-          </label>
-          <details class="edit-controls" open>
-            <summary>Crop and adjust</summary>
-            <div class="control-grid">
-              <label>Crop edges <output id="videoCropValue">0%</output><input id="videoCrop" type="range" min="0" max="25" step="1" value="0"></label>
-              <label>Brightness <output id="videoBrightnessValue">0</output><input id="videoBrightness" type="range" min="-0.3" max="0.3" step="0.05" value="0"></label>
-              <label>Contrast <output id="videoContrastValue">100%</output><input id="videoContrast" type="range" min="70" max="150" step="5" value="100"></label>
-              <label>Saturation <output id="videoSaturationValue">100%</output><input id="videoSaturation" type="range" min="0" max="180" step="5" value="100"></label>
-            </div>
-            <button id="resetVideoEdits" class="btn btn-quiet" type="button">Reset adjustments</button>
-          </details>
-          <button id="uploadVideo" class="btn btn-primary" type="button">Compress and add video</button>
-          <p id="videoProgress" class="progress-message" role="status" aria-live="polite"></p>
-        </section>
-      </div>
-
-      <section class="panel link-card" aria-labelledby="videoLinkHeading">
-        <div><h3 id="videoLinkHeading">Add a hosted video</h3><p class="tip">Add a public YouTube or Vimeo link without uploading a video file.</p></div>
-        <form id="linkForm" class="actions">
-          <input name="url" type="url" placeholder="YouTube or Vimeo URL" required>
-          <input name="title" placeholder="Title (optional)" maxlength="200">
-          <button class="btn btn-dark">Add video link</button>
+  </div>
+</section>
+<div id="app" hidden>
+  <button class="scrim" id="scrim" aria-label="Close menu"></button>
+  <aside id="rail">
+    <div class="brand"><span class="mark">S</span><div>Sepolia<small>DECORATORS</small></div></div>
+    <nav aria-label="Workspace" id="nav"></nav>
+    <div class="meter"><div class="spread"><b>Media storage</b><i data-icon="cloud"></i></div><progress id="storageBar" max="100" value="0"></progress><span id="storage"></span></div>
+    <button id="logout" class="plain"><i data-icon="exit"></i> Sign out</button>
+  </aside>
+  <div class="workspace">
+    <header><button class="icon" id="menu" aria-label="Open menu" aria-controls="rail" aria-expanded="false" data-icon="menu"></button>
+      <div class="trail"><span>Studio &nbsp; / &nbsp; </span><b id="breadcrumb"></b></div>
+      <a href="/portfolio.html" class="visit" target="_blank" rel="noopener">View portfolio <i data-icon="external"></i></a>
+      <button id="help" class="icon" data-icon="help" aria-label="Help and shortcuts"></button>
+      <button id="profile" class="avatar" aria-label="Account settings"></button>
+    </header>
+    <main>
+      <div id="loadError" role="alert" hidden></div>
+      <div id="pageHead" class="spread"></div>
+      <section id="overview" hidden></section>
+      <section id="library" hidden>
+        <div class="filters">
+          <label class="search"><i data-icon="search"></i><input id="search" aria-label="Search library" type="search" placeholder="Search titles, captions or alt text"></label>
+          <select id="typeFilter" aria-label="Media type"><option value="">All media</option><option value="image">Photos</option><option value="video">Videos</option></select>
+          <select id="categoryFilter" aria-label="Category"></select>
+          <select id="visibilityFilter" aria-label="Status"><option value="">All statuses</option><option value="visible">Published</option><option value="hidden">Hidden</option><option value="featured">Featured</option><option value="pinned">Pinned</option><option value="missing">Missing alt text</option></select>
+          <select id="sort" aria-label="Sort by"><option value="manual">Portfolio order</option><option value="new">Newest first</option><option value="title">Title A–Z</option><option value="size">Largest first</option></select>
+        </div>
+        <div class="spread tools">
+          <label class="check"><input id="selectAll" type="checkbox"> Select page</label>
+          <span id="resultCount"></span>
+          <button id="clearFilters" class="plain">Reset filters</button>
+          <div class="segment"><button class="icon" id="gridView" aria-label="Grid view" data-icon="grid"></button><button class="icon" id="listView" aria-label="List view" data-icon="list"></button></div>
+        </div>
+        <div id="bulkBar" class="row" hidden></div>
+        <div id="cards"></div>
+        <div class="pager row" id="pager"></div>
+      </section>
+      <section id="upload" hidden>
+        <div id="drop" class="panel">
+          <i data-icon="upload"></i><h2>Bring in your work</h2>
+          <p>Drop photos and videos here, or choose files from your device.</p>
+          <input id="files" type="file" hidden multiple accept="image/*,video/*,.mov,.mkv,.avi,.m4v,.mpeg,.mpg,.wmv,.3gp,.flv,.mts,.ts,.ogv,.asf,.m2ts">
+          <button class="primary" id="choose">Choose files</button>
+          <p>Photos export as WebP. Videos convert to WebM on this device.</p>
+        </div>
+        <div id="queuePanel" class="panel" hidden>
+          <div class="spread"><h2>Upload queue</h2><button id="clearQueue">Clear queue</button></div>
+          <div class="row"><label>Photo category<select id="uploadCategory"></select></label><label class="check"><input id="publishAll" type="checkbox" checked> Publish on upload</label><button id="applyDefaults">Apply to queue</button></div>
+          <div id="queue"></div>
+          <div class="spread"><p id="progress" role="status"></p><button class="primary" id="sendQueue">Upload all</button></div>
+        </div>
+        <details id="completed" class="panel" hidden open>
+          <summary>Uploaded this session</summary>
+          <p id="receipts"></p>
+        </details>
+        <form class="panel" id="linkForm">
+          <h2>Hosted video</h2><p>Embed a public video in Video Gallery without using storage.</p>
+          <div class="row"><label>Video URL<input type="url" name="url" required placeholder="YouTube or Vimeo"></label><label>Title<input name="title" maxlength="200" placeholder="Optional"></label>
+          <label class="check"><input type="checkbox" name="visible" checked> Publish</label><button>Add video link</button></div>
         </form>
       </section>
-    </section>
-
-    <section class="dashboard-panel" data-dashboard-panel="library" role="tabpanel" hidden>
-      <div class="panel-heading">
-        <div><p class="eyebrow">MEDIA LIBRARY</p><h2>Find and manage items</h2></div>
-        <button class="btn btn-primary" type="button" data-open-dashboard-tab="upload">Add media</button>
-      </div>
-      <div class="library-toolbar">
-        <label><input id="selectAll" type="checkbox"> Select all</label>
-        <select id="bulkCategory" aria-label="Move selected to category"></select>
-        <button class="btn btn-dark" data-bulk="category" type="button">Move</button>
-        <button class="btn btn-dark" data-bulk="show" type="button">Show</button>
-        <button class="btn btn-dark" data-bulk="hide" type="button">Hide</button>
-        <button class="btn btn-dark" data-bulk="pin" type="button">Pin photos</button>
-        <button class="btn btn-dark" data-bulk="unpin" type="button">Unpin photos</button>
-        <button class="btn btn-danger" data-bulk="delete" type="button">Delete</button>
-      </div>
-      <div class="library-filters">
-        <input id="search" type="search" placeholder="Search titles and captions…">
-        <select id="typeFilter"><option value="all">All media</option><option value="image">Photos</option><option value="video">Videos</option></select>
-        <select id="categoryFilter"><option value="all">All categories</option></select>
-        <select id="visibilityFilter"><option value="all">Any visibility</option><option value="visible">Visible</option><option value="hidden">Hidden</option></select>
-        <div class="view-toggle"><button id="gridView" class="btn btn-dark" type="button" aria-pressed="true">Grid</button><button id="listView" class="btn btn-dark" type="button" aria-pressed="false">List</button></div>
-      </div>
-      <div id="library" class="library"></div>
-      <p id="emptyLibrary" class="empty-state" hidden>No items match these filters. Try a different search or add new media.</p>
-    </section>
-
-    <section class="dashboard-panel" data-dashboard-panel="manage" role="tabpanel" hidden>
-      <div class="panel-heading"><div><p class="eyebrow">KEEP THINGS TIDY</p><h2>Organize</h2></div></div>
-      <section id="adminCategories" class="panel manage-card" hidden>
-        <h3>Portfolio categories</h3>
-        <p class="tip">Use categories to group photos into clear sections on your portfolio page.</p>
-        <form id="categoryForm" class="actions"><input name="name" placeholder="New category name" required maxlength="80"><button class="btn btn-primary">Add category</button></form>
-        <div id="categoryList"></div>
-      </section>
-      <section id="teamPanel" class="panel manage-card" hidden>
-        <h3>Team access</h3>
-        <p class="tip">Add or remove editors who can manage site media.</p>
-        <form id="userForm" class="actions"><input name="email" type="email" placeholder="Editor email" required><input name="password" type="password" minlength="12" placeholder="Temporary password" required><button class="btn btn-primary">Add editor</button></form>
-        <div id="teamList"></div>
-      </section>
-    </section>
-
-    <section class="dashboard-panel" data-dashboard-panel="settings" role="tabpanel" hidden>
-      <div class="panel-heading"><div><p class="eyebrow">ACCOUNT &amp; SAFETY</p><h2>Settings</h2></div></div>
-      <div class="settings-grid">
-        <section class="panel manage-card">
-          <h3>Backup and restore</h3>
-          <p class="tip">Keep an offline copy of your gallery details and uploaded files.</p>
-          <div class="actions">
-            <button id="backup" class="btn btn-dark" type="button">Download ZIP backup</button>
-            <label class="btn btn-dark file-button">Restore from ZIP<input id="restoreZip" type="file" accept=".zip" hidden></label>
+      <section id="categories" hidden></section>
+      <section id="team" hidden></section>
+      <section id="settings" hidden>
+        <div class="columns">
+          <form id="passwordForm" class="panel">
+            <h2>Account</h2><p id="account"></p>
+            <label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" required></label>
+            <label>Confirm password<input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
+            <p>Use at least 12 characters. Changing your password ends all your sessions.</p>
+            <button class="primary">Update password</button>
+          </form>
+          <div class="panel"><h2>Backup &amp; restore</h2><p>Download gallery details and uploaded files. Keep a separate copy of your original site photos. The ZIP lists their paths only.</p>
+            <button id="backup"><i data-icon="download"></i>Download ZIP backup</button>
+            <div id="restoreControls"><p>Restore missing items from a studio ZIP. Matching IDs are skipped. Items backed up from Trash return as hidden.</p>
+            <input type="file" id="restoreZip" hidden accept=".zip"><button id="restore">Restore from ZIP</button></div>
+            <p role="status" id="backupStatus"></p>
           </div>
-        </section>
-        <section class="panel manage-card">
-          <h3>Change my password</h3>
-          <p class="tip">Use at least 12 characters. Your current sign-in will end after the update.</p>
-          <form id="passwordForm" class="actions"><input name="password" type="password" minlength="12" placeholder="New password" required><button class="btn btn-primary">Update password</button></form>
-        </section>
-      </div>
-    </section>
-    <p id="notice" class="dashboard-notice" role="status" aria-live="polite"></p>
-  </section>
-</main>
-
-<dialog id="cropDialog" class="crop-dialog" aria-labelledby="photoEditorTitle">
-  <form method="dialog"><button class="viewer-close" aria-label="Close editor">×</button></form>
-  <p class="eyebrow">PHOTO EDITOR</p>
-  <h2 id="photoEditorTitle">Crop and adjust photo</h2>
-  <p class="tip">Drag across the image to select a crop area, or leave it untouched to keep the full photo.</p>
-  <canvas id="cropCanvas" aria-label="Photo crop area"></canvas>
-  <div class="control-grid photo-controls">
-    <label>Brightness <output id="photoBrightnessValue">100%</output><input id="photoBrightness" type="range" min="60" max="140" step="5" value="100"></label>
-    <label>Contrast <output id="photoContrastValue">100%</output><input id="photoContrast" type="range" min="60" max="160" step="5" value="100"></label>
-    <label>Saturation <output id="photoSaturationValue">100%</output><input id="photoSaturation" type="range" min="0" max="180" step="5" value="100"></label>
+        </div>
+      </section>
+    </main>
   </div>
-  <div class="actions dialog-actions">
-    <button id="rotateImage" class="btn btn-dark" type="button">Rotate 90°</button>
-    <button id="resetCrop" class="btn btn-quiet" type="button">Reset</button>
-    <button id="saveCrop" class="btn btn-primary" type="button">Save edited photo</button>
-  </div>
-</dialog>
-<script src="/js/admin.js?v=admin-init-20261117-2" defer></script>
+</div>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>
+<dialog id="editor" aria-labelledby="editorTitle"></dialog>
+<div id="notice" role="status" hidden></div>
 </body>
 </html>

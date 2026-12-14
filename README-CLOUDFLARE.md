@@ -6,7 +6,7 @@ This project keeps the original site as normal static HTML. D1 stores the galler
 
 The pages are Home, About, Services, Decoration, Catering, Portfolio, Liked Designs, Contact, and Admin. The portfolio HTML contains **132 image cards** (the previous count of 266 counted both the card and its `<img>` line), with **88 distinct image paths** used by those cards. The `images` folder has 96 files in total, including decorative assets. The import creates 132 ordered records, reusing each static URL where that photo repeats. The generated `seed-media.sql` is about 44 KB and does not store image bytes.
 
-The Home page keeps its three-photo featured row and has a separate featured-videos section. Videos appear in the Video Gallery on Portfolio and do not appear in the All photo view. Photos can be pinned to the top of their category and the All view. The Decoration page keeps its four existing text sections and selects the first visible image in each matching gallery category when the API responds; its original images remain as fallback. Catering has a menu PDF and a hero background, not an image gallery, so it stays static. Services has text and service cards, not a photo gallery, so it stays static. Liked Designs is a visitor's browser-local list, so it remains local and personalized rather than becoming a shared admin gallery. About and Contact have no managed gallery.
+The Home page keeps its three-photo featured row and has a separate featured-videos section. Videos appear in the Video Gallery on Portfolio and do not appear in the All photo view. Photos can be pinned to the top of their category and the All view. The Decoration page keeps its four existing text sections and uses visible photos from the corresponding categories when the API responds. Catering has a menu PDF and a hero background, not an image gallery, so it stays static. Services has text and service cards, not a photo gallery, so it stays static. Liked Designs is a visitor's browser-local list, so it remains local and personalized rather than becoming a shared admin gallery. About and Contact have no managed gallery.
 
 The existing theme, business copy, contact details, and photos remain unchanged. One broken portfolio image reference was corrected from `canopy1.` to the existing `canopy1.png` file.
 
@@ -163,17 +163,20 @@ DNS changes can take time to spread. During that time some visitors may still re
 
 ## How to use the dashboard
 
-- **Upload images:** choose a category, then drop files into the upload area or click it to choose files. The browser resizes to at most about 1920 pixels and converts to WebP at about 80% quality. Progress and before/after sizes are shown.
-- **Add videos:** paste a YouTube/Vimeo link or choose a video file. On first use, the dashboard downloads the roughly 31 MB FFmpeg browser engine from jsDelivr. Conversion and edits happen on the admin's device; only the compressed WebM is uploaded. Output uploads are limited to 50 MB, with source files limited to 512 MB. Browser memory and codecs can still limit unusually large or protected source files.
-- **Edit:** change title, caption, alt description, visibility, and home-page feature status in a media card. Photos also have a pin control; pinned photos appear first in their category and the All view. Videos have their own feature control and always live in the portfolio Video Gallery.
-- **Crop and adjust:** edit a photo's crop, rotation, brightness, contrast, and saturation, then save it as WebP. Video uploads and edits can crop the edges and adjust brightness, contrast, and saturation before WebM conversion.
-- **Replace files:** replacing a photo creates an optimized WebP copy in D1. Replacing or editing a video runs it through the same browser conversion flow.
-- **Reorder:** drag media cards. On touch screens, hold a card briefly and drag. The order saves to D1.
-- **Bulk actions:** select cards and use hide/show, move-category, or delete. Editors may work with media; only admins can manage team accounts or delete categories.
-- **Categories:** add, rename, move up/down, or delete an empty category. The dashboard warns if items still use a category; move those items first.
-- **Team accounts:** an admin can add an Editor with a temporary password, reset that password, or remove the account. Ask the editor to sign in and change their password.
-- **Backup/restore:** choose **Download full ZIP backup** to save `backup.json`, all uploaded files, and a list of static image paths. **Restore ZIP** accepts a ZIP made by this dashboard; it adds missing items and skips matching IDs. Keep your original project folder too, because the ZIP lists static image paths instead of copying those files.
-- **Password:** use **Change my password** while signed in. This ends your sessions, then sign in with the new password.
+Open `/admin` on the Pages site. Press **U** for Upload studio or **/** to search. The question mark opens the studio guide.
+
+1. In **Upload studio**, drop photos or videos and check the category and publishing status shown on each file. Change the queue controls to set shared defaults before adjusting individual files. Turn off **Publish on upload** to start with hidden items.
+2. Choose **Edit photo** or **Edit video**. Drag over the preview to crop or use a fixed ratio. Rotate, flip, adjust colors and compare against the original. For a video, set the start and end in seconds or pause playback and use **Start here** and **End here**. Check mute and compression settings.
+3. Set title, caption, alt text and placement in the editor. Choose **Apply to queue**, then **Upload all**. Applied edits stay in this tab until upload. Keep the page open until transfers finish. If one file fails, retry it from the queue.
+4. In **Media library**, open an item to change details, download it or replace its file. Download a copy before overwriting a file. The status button, star and pin save immediately. The star features a published item on the home page. The pin moves a photo to the top of its group.
+5. Select **Portfolio order** to drag the dotted handle or press it to enter a position within the pinned or unpinned group. Select items by checkbox for batch actions. **Select page** affects only the current page. The selection bar can extend selection to all matching results up to 500 items.
+6. **Trash** keeps removed items until permanent deletion. Restoring returns them to the library as hidden. Trash uses storage. Removing a static photo from the library leaves the original website file in place.
+7. Administrators manage **Categories** and **Team access**. Move items out of a category before deleting it, including items in Trash. Use **Settings** for password changes and backups. A password change ends existing sessions.
+8. Download a ZIP to save uploaded files and gallery metadata. Keep the original site folder separately because the ZIP lists static image paths only. Administrator restore adds missing items, including video thumbnails, and skips existing IDs. Items backed up from Trash restore as hidden.
+
+Photos export as WebP up to 1920 pixels on the long side. Video conversion uses a browser download from jsDelivr on first use. It exports WebM up to 50 MB from sources up to 512 MB. Large conversions depend on device memory and codec support. Video preview colors can differ from the final export. Public YouTube and Vimeo links can also be added directly.
+
+Deploy the HTML, CSS, JS and Pages Functions together. The dashboard creates its small `media_trash` table if missing. Existing media do not need reseeding. The previous local Node preview server does not implement the Pages dashboard API.
 
 ## If you forget your admin password
 
@@ -208,6 +211,6 @@ The script writes only the salted password hash to the temporary SQL file, not t
 
 ## What the local checks cover
 
-The local smoke test passed setup, setup lockout, login, throttling, reference-only seed counts, image upload and range response, an MP4-signature test payload, YouTube link creation, media edits, reorder, hide, metadata export, admin-created editor role restrictions, and static HTML availability. The MP4 test payload checks upload/chunk/range plumbing; it is not a playable video and does not prove real-device codec compatibility. Browser WebP conversion, visual layout, actual ZIP download/restore clicks, real video playback, Cloudflare's deployed environment, and DNS/domain propagation still need your preview checklist.
+The local smoke test passed setup, setup lockout, login, throttling, reference-only seed counts, image upload and range response, an MP4-signature test payload, YouTube link creation, media edits, reorder, hide, metadata export, admin-created editor role restrictions, and static HTML availability. The MP4 test payload checks upload/chunk/range plumbing; it is not a playable video and does not prove real-device codec compatibility. The rebuilt dashboard was also checked with Chrome, a temporary SQLite database and the Pages handler. The checks covered photo conversion, WebM export with trimming and cropping, re-editing, ZIP restore with a linked poster, layout at 360, 768 and 1366 pixels, and a simulated failed replacement. Check larger files, touch gestures and provider playback on the deployed site.
 
 The dashboard ZIP uses the store-only ZIP format and restore supports ZIPs made by this dashboard. If a backup is too large for the browser's available memory, make a D1 export with Wrangler and keep a separate copy of the project folder.
